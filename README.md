@@ -14,9 +14,9 @@ The balance row updates only while its provider is selected: **DeepSeek** (API b
 
 | Provider (`providerId`) | What is shown | Data source |
 |---|---|---|
-| **DeepSeek** — paid DeepSeek models (`deepseek`) | Balance in USD and CNY (e.g. `$0.00 · ¥-0.01`); warning when the account is unavailable | `GET https://api.deepseek.com/user/balance` with your DeepSeek API key |
-| **Deploy** (`deploy`) | Credit balance in USD (e.g. `$59.68`) | `GET https://ajax-portal.deploy.com/api/organization/<orgId>/balance` with the `hive-portal-production` portal cookie |
-| **OpenCode / OpenCode Go** (`opencode`, `opencode-go`) | Used percent of the 5-hour rolling, weekly and monthly limits, limit-reached state, nearest reset time, and Console budgets (if any) | Local OpenCode server: `GET /api/experimental/usage/limits` |
+| [**DeepSeek**](https://platform.deepseek.com/) — paid DeepSeek models (`deepseek`) | Balance in USD and CNY (e.g. `$0.00 · ¥-0.01`); warning when the account is unavailable | `GET https://api.deepseek.com/user/balance` with your DeepSeek API key |
+| [**Deploy**](https://portal.deploy.com/) (`deploy`) | Credit balance in USD (e.g. `$59.68`) | `GET https://ajax-portal.deploy.com/api/organization/<orgId>/balance` with the `hive-portal-production` portal cookie |
+| [**OpenCode / OpenCode Go**](https://opencode.ai/console) (`opencode`, `opencode-go`) | Used percent of the 5-hour rolling, weekly and monthly limits, limit-reached state, nearest reset time, and Console budgets (if any) | Local OpenCode server: `GET /api/experimental/usage/limits` |
 
 Details:
 

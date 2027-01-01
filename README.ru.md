@@ -12,9 +12,9 @@
 
 | Провайдер (`providerId`) | Что показывается | Источник данных |
 |---|---|---|
-| **DeepSeek** — платные модели (`deepseek`) | Баланс в USD и CNY (например `$0.00 · ¥-0.01`); предупреждение, если аккаунт недоступен | `GET https://api.deepseek.com/user/balance` по API-ключу DeepSeek |
-| **Deploy** (`deploy`) | Баланс кредитов в USD (например `$59.68`) | `GET https://ajax-portal.deploy.com/api/organization/<orgId>/balance` с cookie `hive-portal-production` |
-| **OpenCode / OpenCode Go** (`opencode`, `opencode-go`) | Процент использования лимитов 5ч / неделя / месяц, признак исчерпания, ближайшее время сброса, бюджеты Console (если есть) | Локальный сервер OpenCode: `GET /api/experimental/usage/limits` |
+| [**DeepSeek**](https://platform.deepseek.com/) — платные модели (`deepseek`) | Баланс в USD и CNY (например `$0.00 · ¥-0.01`); предупреждение, если аккаунт недоступен | `GET https://api.deepseek.com/user/balance` по API-ключу DeepSeek |
+| [**Deploy**](https://portal.deploy.com/) (`deploy`) | Баланс кредитов в USD (например `$59.68`) | `GET https://ajax-portal.deploy.com/api/organization/<orgId>/balance` с cookie `hive-portal-production` |
+| [**OpenCode / OpenCode Go**](https://opencode.ai/console) (`opencode`, `opencode-go`) | Процент использования лимитов 5ч / неделя / месяц, признак исчерпания, ближайшее время сброса, бюджеты Console (если есть) | Локальный сервер OpenCode: `GET /api/experimental/usage/limits` |
 
 - Строка **скрыта и запросы не идут**, если выбран другой провайдер или бесплатная модель DeepSeek.
 - При возврате на провайдера данные обновляются сразу; дальше — раз в 60 секунд по умолчанию.
