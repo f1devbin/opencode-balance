@@ -227,6 +227,10 @@ module.exports = plugin.defineWindow((ctx) => {
     const Composer = ctx.GetService("Composer");
     const Store = ctx.GetService("Store");
     const Server = ctx.GetService("Server");
+    let Models = null;
+    try {
+        Models = ctx.GetService("Models");
+    } catch (_) {}
 
     const options = ctx.options || {};
 
@@ -431,46 +435,55 @@ module.exports = plugin.defineWindow((ctx) => {
     function setDsState(next) {
         dsState = next;
         changed.Fire();
+        updateBadges();
     }
 
     function setDepState(next) {
         depState = next;
         changed.Fire();
+        updateBadges();
     }
 
     function setOcState(next) {
         ocState = next;
         changed.Fire();
+        updateBadges();
     }
 
     function setOrState(next) {
         orState = next;
         changed.Fire();
+        updateBadges();
     }
 
     function setAgState(next) {
         agState = next;
         changed.Fire();
+        updateBadges();
     }
 
     function setGmState(next) {
         gmState = next;
         changed.Fire();
+        updateBadges();
     }
 
     function setGrState(next) {
         grState = next;
         changed.Fire();
+        updateBadges();
     }
 
     function setCpState(next) {
         cpState = next;
         changed.Fire();
+        updateBadges();
     }
 
     function setSbState(next) {
         sbState = next;
         changed.Fire();
+        updateBadges();
     }
 
     async function fetchDeepSeek() {
@@ -1620,6 +1633,162 @@ module.exports = plugin.defineWindow((ctx) => {
         return { text: parts.join(" · "), color, help };
     }
 
+    function isFreeModelEntry(entry) {
+        if (entry && entry.free === true) return true;
+        const id = String((entry && entry.modelId) || "").toLowerCase();
+        const name = String((entry && entry.name) || "").toLowerCase();
+        return (
+            id.includes(":free") ||
+            name.includes("(free") ||
+            name.includes(" free") ||
+            name.includes("бесплат")
+        );
+    }
+
+    function copilotLimited() {
+        return cpState.quotas.some(
+            (q) =>
+                q.hasQuota &&
+                !q.unlimited &&
+                q.limit != null &&
+                q.limit > 0 &&
+                q.remaining != null &&
+                q.remaining <= 0
+        );
+    }
+
+    function groqLimited() {
+        const req = grState.requests;
+        const tok = grState.tokens;
+        return Boolean(
+            (req && req.limit != null && req.remaining != null && req.remaining <= 0) ||
+                (tok && tok.limit != null && tok.remaining != null && tok.remaining <= 0)
+        );
+    }
+
+    function modelAvailability(entry) {
+        if (!entry) return null;
+        const provider = String(entry.providerId || "").toLowerCase();
+        const free = isFreeModelEntry(entry);
+
+        if (provider === "deepseek") {
+            if (free) return dsState.status === "no-key" ? null : "available";
+            if (dsState.status === "ready") return "available";
+            if (dsState.status === "unavailable") return "limited";
+            if (dsState.status === "error" && dsState.infos.length > 0) return "limited";
+            if (dsState.status === "error") return "limited";
+            return null;
+        }
+
+        if (provider === "deploy") {
+            if (depState.balance !== "") {
+                const n = Number(depState.balance);
+                if (Number.isFinite(n)) return n > 0 ? "available" : "limited";
+            }
+            if (depState.status === "error") return "limited";
+            return null;
+        }
+
+        if (provider === "openrouter") {
+            if (free) {
+                if (orState.freeDaily) return orState.freeDaily.remaining > 0 ? "available" : "limited";
+                if (orState.balance != null) return orState.balance > 0 ? "available" : null;
+                if (orState.status === "error") return "limited";
+                return null;
+            }
+            if (orState.balance != null) return orState.balance > 0 ? "available" : "limited";
+            if (orState.status === "error") return "limited";
+            return null;
+        }
+
+        if (provider === "agnes") {
+            if (free) {
+                if (agState.balance != null) return "available";
+                if (agState.status === "error") return "limited";
+                return null;
+            }
+            if (agState.balance != null) return agState.balance > 0 ? "available" : "limited";
+            if (agState.status === "error") return "limited";
+            return null;
+        }
+
+        if (provider === "google" || provider === "gemini") {
+            return googleApiKey ? "available" : null;
+        }
+
+        if (provider === "groq") {
+            if (grState.requests || grState.tokens) return groqLimited() ? "limited" : "available";
+            if (grState.status === "error") return "limited";
+            return null;
+        }
+
+        if (provider === "github-copilot" || provider === "copilot") {
+            if (cpState.quotas.length > 0) return copilotLimited() ? "limited" : "available";
+            if (cpState.status === "error") return "limited";
+            return null;
+        }
+
+        if (provider === "sandbase") {
+            if (free) return sandbaseFreeDailyLimit > 0 ? "available" : "limited";
+            if (sbState.balance != null) return sbState.balance > 0 ? "available" : "limited";
+            if (sbState.status === "error") return "limited";
+            return null;
+        }
+
+        if (provider === "opencode" || provider === "opencode-go") {
+            if (provider === "opencode" && free) return "available";
+            if (ocState.go) {
+                const limited =
+                    ocState.go.rolling.limited ||
+                    ocState.go.weekly.limited ||
+                    ocState.go.monthly.limited;
+                return limited ? "limited" : "available";
+            }
+            if (ocState.status === "error") return "limited";
+            return null;
+        }
+
+        if (free) return "available";
+        return null;
+    }
+
+    function updateBadges() {
+        if (!Models || typeof Models.SetBadges !== "function") return;
+        let entries = [];
+        try {
+            entries = typeof Models.List === "function" ? Models.List() || [] : [];
+        } catch (_) {
+            entries = [];
+        }
+        const badges = [];
+        for (const entry of entries) {
+            if (!entry || !entry.providerId || !entry.modelId) continue;
+            const availability = modelAvailability(entry);
+            if (availability === "available") {
+                badges.push({
+                    providerId: entry.providerId,
+                    modelId: entry.modelId,
+                    label: "🟢",
+                });
+            } else if (availability === "limited") {
+                badges.push({
+                    providerId: entry.providerId,
+                    modelId: entry.modelId,
+                    label: "🔴",
+                    critical: true,
+                });
+            }
+        }
+        try {
+            Models.SetBadges(badges);
+        } catch (err) {
+            Console.Warn(
+                "opencode-balance: badges:",
+                err && err.message ? String(err.message) : String(err)
+            );
+        }
+    }
+
     function renderBalance(label, parts) {
         return ui.row(ROW, { help: parts.help }, [
             ui.text(label, LABEL),
@@ -1729,9 +1898,47 @@ module.exports = plugin.defineWindow((ctx) => {
         },
     });
 
+    let refreshingAll = false;
+    async function refreshAll() {
+        if (refreshingAll || stopped) return;
+        refreshingAll = true;
+        try {
+            await Promise.all([
+                fetchDeepSeek(),
+                fetchDeploy(),
+                fetchOpenRouter(),
+                fetchAgnes(),
+                fetchOpenCode(),
+                fetchGroq(),
+                fetchCopilot(),
+                fetchSandbase(),
+            ]);
+        } finally {
+            refreshingAll = false;
+            lastFetchAt = System.Now();
+        }
+    }
+
     ctx.Disposing.Connect(() => {
         stopped = true;
     });
+
+    if (Models && Models.Changed && typeof Models.Changed.Connect === "function") {
+        try {
+            Models.Changed.Connect(() => updateBadges());
+        } catch (_) {}
+    }
+    if (Composer && Composer.PickerChanged && typeof Composer.PickerChanged.Connect === "function") {
+        try {
+            Composer.PickerChanged.Connect((picker) => {
+                if (String(picker || "").toLowerCase() === "model") {
+                    task.spawn(refreshAll);
+                }
+            });
+        } catch (_) {}
+    }
+    updateBadges();
+    task.spawn(refreshAll);
 
     task.spawn(async () => {
         while (!stopped) {
@@ -1741,7 +1948,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 lastFetchAt = 0;
                 changed.Fire();
             }
-            if (active) {
+            if (active && !refreshingAll) {
                 const now = System.Now();
                 const interval =
                     active === "deploy"

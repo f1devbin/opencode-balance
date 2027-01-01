@@ -26,10 +26,12 @@ The balance row updates only while its provider is selected: **DeepSeek** (API b
 
 Details:
 
-- The row is **hidden and no requests are made** when the selected provider is not one of the above (or when a free DeepSeek model is selected).
+- The row is **hidden** when the selected provider is not one of the above (or when a free DeepSeek model is selected). Provider statuses are still refreshed in the background at startup and when the model picker opens so model rows can be marked.
+- Model picker rows get a **`🟢`** badge when the limit is not exhausted and a **`🔴`** badge (with `critical: true`) when the limit is exhausted or the configured provider is unavailable. For example, OpenCode Go models become red when any rolling/weekly/monthly window is limited; OpenRouter free models follow `free_model_daily_requests` while paid models follow the credit balance; GitHub Copilot follows chat/completions quotas; SandBase free models follow the free daily allowance while paid models follow the balance; free models of untracked providers are green.
 - Switching back to a provider refreshes its data immediately; while selected, data is refreshed every 60 seconds by default.
+- Reset time in the row is shown as a countdown plus the date and time in parentheses, e.g. `сброс 20д 5ч (21.01 10:41)`; OpenRouter/SandBase/Copilot UTC resets show `UTC` in the parentheses, and each window's individual reset is also listed in the tooltip.
 - Hover the row for a tooltip with the full breakdown and update time.
-- Works in **OpenCode Desktop 2.6.x** (`contract = "1.0"`, `@opencode/plugin` GUI window API, `window.bottom` slot).
+- Works in **OpenCode Desktop 2.6.x** (`contract = "1.0"`, `@opencode/plugin` GUI window API, `window.bottom` slot, `Models.SetBadges`).
 - Status colors: normal values use the regular text color; `status-warning` marks a depleted/negative balance, reached limits or a refresh error with stale data; `status-danger` marks missing data.
 
 ## Installation
