@@ -9,7 +9,11 @@
         "deployOrgId": "YOUR_DEPLOY_ORG_ID",
         "deployCookie": "hive-portal-production=REPLACE_WITH_YOUR_PORTAL_COOKIE",
         "openrouterApiKey": "sk-or-v1-REPLACE_WITH_YOUR_OPENROUTER_KEY",
-        "agnesToken": "REPLACE_WITH_YOUR_AGNES_SESSION_TOKEN"
+        "agnesToken": "REPLACE_WITH_YOUR_AGNES_SESSION_TOKEN",
+        "googleApiKey": "REPLACE_WITH_YOUR_GEMINI_API_KEY",
+        "groqApiKey": "gsk_REPLACE_WITH_YOUR_GROQ_API_KEY",
+        "githubCopilotToken": "REPLACE_WITH_YOUR_GITHUB_COPILOT_TOKEN",
+        "sandbaseApiKey": "sk-REPLACE_WITH_YOUR_SANDBASE_API_KEY"
       }
     }
   ]

@@ -6,9 +6,9 @@ English | [Русский](README.ru.md)
 
 **OpenCode Balance** is a plugin for [OpenCode Desktop](https://opencode.ai) that shows the **API balance, credit balance and usage limits** of the provider selected in the composer — right under the prompt input (`window.bottom`).
 
-The balance row updates only while its provider is selected: **DeepSeek** (API balance in USD and CNY), **Deploy** (credit balance in USD), **OpenRouter** (credit balance in USD), **Agnes AI** (account balance in USD), and **OpenCode / OpenCode Go** (5-hour, weekly and monthly usage limits with percent used and reset time).
+The balance row updates only while its provider is selected: **DeepSeek** (API balance in USD and CNY), **Deploy** (credit balance in USD), **OpenRouter** (credit balance in USD plus free-model daily quota), **Agnes AI** (account balance in USD and free models), **Google Gemini** (free tier and daily reset note), **Groq** (free/key rate limits and reset), **GitHub Copilot** (chat/completions quotas and monthly reset), **SandBase** (balance in USD plus free-model daily allowance), and **OpenCode / OpenCode Go** (5-hour, weekly and monthly usage limits with percent used and reset time).
 
-> Keywords: opencode plugin, opencode desktop, balance widget, API balance, credit balance, usage limits, rate limits, reset time, quota, DeepSeek balance, Deploy balance, OpenRouter balance, Agnes AI balance, OpenCode Go limits.
+> Keywords: opencode plugin, opencode desktop, balance widget, API balance, credit balance, free tier, free quota, usage limits, rate limits, reset time, quota, DeepSeek balance, Deploy balance, OpenRouter balance, Agnes AI balance, Gemini quota, Groq limits, GitHub Copilot quota, SandBase balance, OpenCode Go limits.
 
 ## Features
 
@@ -16,9 +16,13 @@ The balance row updates only while its provider is selected: **DeepSeek** (API b
 |---|---|---|
 | [**DeepSeek**](https://platform.deepseek.com/) — paid DeepSeek models (`deepseek`) | Balance in USD and CNY (e.g. `$0.00 · ¥-0.01`); warning when the account is unavailable | `GET https://api.deepseek.com/user/balance` with your DeepSeek API key |
 | [**Deploy**](https://portal.deploy.com/) (`deploy`) | Credit balance in USD (e.g. `$59.68`) | `GET https://ajax-portal.deploy.com/api/organization/<orgId>/balance` with the `hive-portal-production` portal cookie |
-| [**OpenRouter**](https://openrouter.ai/) (`openrouter`) | Credit balance in USD (e.g. `-$0.14`); total credits and usage in the tooltip | `GET https://openrouter.ai/api/v1/credits` with your OpenRouter API key |
-| [**Agnes AI**](https://platform.agnes-ai.com/) (`agnes`) | Account balance in USD (e.g. `$0.00`); top-up and bonus parts in the tooltip | `GET https://platform-backend.agnes-ai.com/api/user/balance` with the platform session token (`Authorization: Bearer ...`) |
-| [**OpenCode / OpenCode Go**](https://opencode.ai/console) (`opencode`, `opencode-go`) | Used percent of the 5-hour rolling, weekly and monthly limits, limit-reached state, nearest reset time, and Console budgets (if any) | Local OpenCode server: `GET /api/experimental/usage/limits` |
+| [**OpenRouter**](https://openrouter.ai/) (`openrouter`) | Credit balance in USD (e.g. `-$0.14`), free-model daily quota (e.g. `free 50/50`) and reset time; credits and usage in the tooltip | `GET https://openrouter.ai/api/v1/credits` and `GET https://openrouter.ai/api/v1/key` with your OpenRouter API key |
+| [**Agnes AI**](https://platform.agnes-ai.com/) (`agnes`) | Account balance in USD (e.g. `$0.00`), free models note; top-up and bonus parts in the tooltip | `GET https://platform-backend.agnes-ai.com/api/user/balance` with the platform session token (`Authorization: Bearer ...`) |
+| [**Google Gemini**](https://ai.google.dev/) (`google`, `gemini`) | `free tier` indicator and daily quota reset note (`00:00 PT`); actual balance/quotas are not exposed via API key and are shown in AI Studio | No network request; `options.googleApiKey` only enables the row |
+| [**Groq**](https://groq.com/) (`groq`) | Free-tier/key request and token rate limits with reset time when returned in `x-ratelimit-*` headers; `free tier` otherwise | `GET https://api.groq.com/openai/v1/models` with your Groq API key |
+| [**GitHub Copilot**](https://github.com/features/copilot) (`github-copilot`, `copilot`) | Chat, completions and premium quota remaining/entitlement (e.g. `chat 200/200 · comp 2000/2000`) and monthly reset time | `GET https://api.github.com/copilot_internal/user` with your GitHub Copilot OAuth token |
+| [**SandBase**](https://www.sandbase.ai/) (`sandbase`) | Balance in USD (e.g. `-$0.01`), bonus/cash breakdown, free-model daily allowance (`free 200/д`) and UTC reset time | `GET https://api.sandbase.ai/v1/account/balance` with your SandBase API key |
+| [**OpenCode / OpenCode Go**](https://opencode.ai/console) (`opencode`, `opencode-go`) | Used percent of the 5-hour rolling, weekly and monthly limits, limit-reached state, effective reset time for exhausted windows, and Console budgets (if any) | Local OpenCode server: `GET /api/experimental/usage/limits` |
 
 Details:
 
@@ -49,7 +53,11 @@ Details:
            "deployCookie": "hive-portal-production=...",
            "deployOrgId": "your-org-id",
            "openrouterApiKey": "sk-or-v1-...",
-           "agnesToken": "your-agnes-session-token"
+           "agnesToken": "your-agnes-session-token",
+           "googleApiKey": "your-gemini-api-key",
+           "groqApiKey": "gsk_...",
+           "githubCopilotToken": "your-github-copilot-token",
+           "sandbaseApiKey": "sk-..."
          }
        }
      ]
@@ -76,10 +84,22 @@ All options live under the plugin `options` object:
 | `opencodeRefreshSeconds` | `refreshSeconds` | Refresh period for OpenCode usage limits, minimum 15 s. |
 | `openrouterApiKey` | — | OpenRouter API key (`Authorization: Bearer ...`). When empty, the OpenRouter row shows "нет API-ключа". |
 | `openrouterEndpoint` | `https://openrouter.ai/api/v1/credits` | OpenRouter credits endpoint. |
+| `openrouterKeyEndpoint` | `https://openrouter.ai/api/v1/key` | OpenRouter key endpoint supplying `free_model_daily_requests`. |
 | `openrouterRefreshSeconds` | `refreshSeconds` | Refresh period for the OpenRouter balance, minimum 15 s. |
 | `agnesToken` | — | Agnes AI platform session token from browser `localStorage.token` (or the full `Bearer ...` string). When empty, the Agnes AI row shows "нет токена". |
 | `agnesEndpoint` | `https://platform-backend.agnes-ai.com/api/user/balance` | Agnes AI balance endpoint. |
 | `agnesRefreshSeconds` | `refreshSeconds` | Refresh period for the Agnes AI balance, minimum 15 s. |
+| `googleApiKey` | — | Gemini API key; enables the Google Gemini free-tier row. No balance/quota request is made because Google does not expose them via API key. |
+| `groqApiKey` | — | Groq API key. When empty, the Groq row shows "нет API-ключа". |
+| `groqEndpoint` | `https://api.groq.com/openai/v1/models` | Groq endpoint used for key validation and `x-ratelimit-*` headers. |
+| `groqRefreshSeconds` | `refreshSeconds` | Refresh period for Groq limits, minimum 15 s. |
+| `githubCopilotToken` | — | GitHub Copilot OAuth access token (or full `Bearer ...` string). When empty, the Copilot row shows "нет токена". |
+| `githubCopilotEndpoint` | `https://api.github.com/copilot_internal/user` | GitHub Copilot quota endpoint. |
+| `githubCopilotRefreshSeconds` | `refreshSeconds` | Refresh period for Copilot quotas, minimum 15 s. |
+| `sandbaseApiKey` | — | SandBase API key. When empty, the SandBase row shows "нет API-ключа". |
+| `sandbaseEndpoint` | `https://api.sandbase.ai/v1/account/balance` | SandBase balance endpoint. |
+| `sandbaseRefreshSeconds` | `refreshSeconds` | Refresh period for the SandBase balance, minimum 15 s. |
+| `sandbaseFreeDailyLimit` | `200` | Documented default daily free-model request limit shown for SandBase (Bronze level; override if your organization level differs). |
 
 ## Provider notes
 
@@ -99,7 +119,7 @@ Every balance response from the portal rotates the cookie (`Set-Cookie`). The pl
 
 ### OpenRouter
 
-Create an API key in [OpenRouter settings](https://openrouter.ai/settings/keys) and put it in `options.openrouterApiKey`. The plugin calls `GET https://openrouter.ai/api/v1/credits` and shows `total_credits - total_usage` as the available balance. Negative balances on free-tier accounts are highlighted as a warning; the tooltip shows total credits and usage separately.
+Create an API key in [OpenRouter settings](https://openrouter.ai/settings/keys) and put it in `options.openrouterApiKey`. The plugin calls `GET https://openrouter.ai/api/v1/credits` and shows `total_credits - total_usage` as the available balance. It also calls `GET https://openrouter.ai/api/v1/key` and shows `free_model_daily_requests` (`free <remaining>/<limit>`) with the reset countdown and UTC date/time in parentheses; the daily free-model limit is 50 requests for accounts with fewer than 10 purchased credits and 1000 otherwise. Negative balances are highlighted as a warning; the tooltip shows credits, usage, free-model usage and reset time separately.
 
 ### Agnes AI
 
@@ -109,7 +129,23 @@ Agnes AI does not expose the real account balance through an API key; the platfo
 2. DevTools → **Application → Local Storage → `https://platform.agnes-ai.com`** → copy the `token` value.
 3. Put it into `options.agnesToken` (the plugin also accepts a full `Bearer ...` string).
 
-The endpoint returns amounts in minor units (`total_minor`, `topup_balance_minor`, `bonus_balance_minor`); the plugin converts them to USD and shows the top-up and bonus parts in the tooltip. The session token is a credential and expires over time: on `HTTP 401` copy a fresh `token` from the browser and update the option.
+The endpoint returns amounts in minor units (`total_minor`, `topup_balance_minor`, `bonus_balance_minor`); the plugin converts them to USD and shows the top-up and bonus parts in the tooltip. The row also notes that Agnes free models do not consume the balance (the separate free-model limit is not exposed by the API). The session token is a credential and expires over time: on `HTTP 401` copy a fresh `token` from the browser and update the option.
+
+### Google Gemini
+
+Put your Gemini API key into `options.googleApiKey`. Google does not expose account balance or quota usage through an API key, so the plugin shows `free tier · сброс 00:00 PT` as a reminder and links to AI Studio in the tooltip; actual free-tier limits and spend are shown at [AI Studio rate limits](https://aistudio.google.com/rate-limit). Daily quotas reset at 00:00 Pacific Time.
+
+### Groq
+
+Put your Groq API key into `options.groqApiKey`. Groq has no public balance endpoint; the plugin calls `GET https://api.groq.com/openai/v1/models` and, when Groq returns `x-ratelimit-limit/remaining/reset-requests` or `...-tokens` headers, shows remaining requests (`free <remaining>/<limit>`) and the reset countdown. Without those headers the row shows `free tier`. If the key or network is rejected (for example `HTTP 403`), the tooltip shows the error.
+
+### GitHub Copilot
+
+Put your GitHub Copilot OAuth access token (or full `Bearer ...` string) into `options.githubCopilotToken`. The plugin calls `GET https://api.github.com/copilot_internal/user` and shows the `quota_snapshots`: chat and completions remaining/entitlement (e.g. `chat 200/200 · comp 2000/2000`), optional premium interactions, and the monthly reset date (`quota_reset_date_utc`). Unlimited quotas are shown as `∞`; a reached quota is highlighted as a warning.
+
+### SandBase
+
+Put your SandBase API key into `options.sandbaseApiKey`. The plugin calls `GET https://api.sandbase.ai/v1/account/balance` and shows the organization balance (`balance`, plus bonus/cash/credit limit in the tooltip). It also shows the documented free-model daily allowance (default `200` requests/day for the Bronze level, configurable with `options.sandbaseFreeDailyLimit`), the 100 free eligible data-API calls per day in the tooltip, and the reset at 00:00 UTC. SandBase does not expose today's free-quota usage counter through this endpoint, so only the limit and reset time are shown.
 
 ### OpenCode / OpenCode Go
 
@@ -121,8 +157,8 @@ The plugin reads the local OpenCode server endpoint `GET /api/experimental/usage
 - `budgets[]` — Console spend budgets (`limit`, `spent`, `resetsAt`)
 - `workspace` — workspace name / Console usage URL
 
-Row example: `OpenCode  5ч 0% · нед 100% · мес 100% · сброс 2д 6ч`.
-The tooltip lists each window with its percentage, whether the limit is reached, the absolute reset date/time and countdown. The row is shown for both `opencode` and `opencode-go` provider IDs. Requires a live local OpenCode server signed in to OpenCode Console; otherwise the row shows "не выполнен вход" / an error.
+Row example: `OpenCode  5ч 0% · нед 100% · мес 100% · сброс 20д 5ч (21.01 10:41)` (reset countdown followed by the date and time in parentheses).
+When several windows are exhausted, the row shows the latest reset among them (the account unlocks only after the last exhausted window resets), while the tooltip lists each window with its percentage, whether the limit is reached, the absolute reset date/time and countdown. The row is shown for both `opencode` and `opencode-go` provider IDs. Requires a live local OpenCode server signed in to OpenCode Console; otherwise the row shows "не выполнен вход" / an error.
 
 ## Commands
 
@@ -133,6 +169,9 @@ Available in the command palette while the matching provider is selected:
 - **OpenCode: обновить лимиты** — refresh OpenCode usage limits immediately
 - **OpenRouter: обновить баланс** — refresh OpenRouter balance immediately
 - **Agnes AI: обновить баланс** — refresh Agnes AI balance immediately
+- **Groq: обновить лимиты** — refresh Groq rate limits immediately
+- **GitHub Copilot: обновить лимиты** — refresh Copilot quotas immediately
+- **SandBase: обновить баланс** — refresh SandBase balance immediately
 
 (UI labels are currently in Russian; pull requests with localization are welcome.)
 
@@ -141,10 +180,10 @@ Available in the command palette while the matching provider is selected:
 - Do not commit `opencode.json`, API keys, session cookies or `backups/` — they are covered by `.gitignore`.
 - The plugin only makes read-only GET requests to the endpoints listed above.
 - `deployCookie` is a session credential for the Deploy portal; treat it like a password.
-- `openrouterApiKey` and `agnesToken` are provider credentials; treat them like passwords and never commit them.
+- `openrouterApiKey`, `agnesToken`, `googleApiKey`, `groqApiKey`, `githubCopilotToken` and `sandbaseApiKey` are provider credentials; treat them like passwords and never commit them.
 
 ## License
 
 [MIT](LICENSE) © 2027 f1devbin
 
-This is an unofficial community plugin and is not affiliated with OpenCode, DeepSeek, Deploy, OpenRouter, or Agnes AI.
+This is an unofficial community plugin and is not affiliated with OpenCode, DeepSeek, Deploy, OpenRouter, Agnes AI, Google, Groq, GitHub or SandBase.

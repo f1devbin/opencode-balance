@@ -47,12 +47,38 @@ function isAgnes(model) {
     return String(model.providerId || "").toLowerCase() === "agnes";
 }
 
+function isGoogle(model) {
+    if (!model) return false;
+    const provider = String(model.providerId || "").toLowerCase();
+    return provider === "google" || provider === "gemini";
+}
+
+function isGroq(model) {
+    if (!model) return false;
+    return String(model.providerId || "").toLowerCase() === "groq";
+}
+
+function isGithubCopilot(model) {
+    if (!model) return false;
+    const provider = String(model.providerId || "").toLowerCase();
+    return provider === "github-copilot" || provider === "copilot";
+}
+
+function isSandbase(model) {
+    if (!model) return false;
+    return String(model.providerId || "").toLowerCase() === "sandbase";
+}
+
 function activeProvider(model) {
     if (isPaidDeepSeek(model)) return "deepseek";
     if (isDeploy(model)) return "deploy";
     if (isOpenCode(model)) return "opencode";
     if (isOpenRouter(model)) return "openrouter";
     if (isAgnes(model)) return "agnes";
+    if (isGoogle(model)) return "google";
+    if (isGroq(model)) return "groq";
+    if (isGithubCopilot(model)) return "copilot";
+    if (isSandbase(model)) return "sandbase";
     return null;
 }
 
@@ -97,6 +123,67 @@ function dateTimeLabel(timestamp) {
     const dd = String(d.getDate()).padStart(2, "0");
     const mo = String(d.getMonth() + 1).padStart(2, "0");
     return `${dd}.${mo} ${timeLabel(timestamp)}`;
+}
+
+function utcTimeLabel(timestamp) {
+    const d = new Date(timestamp);
+    const hh = String(d.getUTCHours()).padStart(2, "0");
+    const mm = String(d.getUTCMinutes()).padStart(2, "0");
+    return `${hh}:${mm} UTC`;
+}
+
+function utcDateTimeLabel(timestamp) {
+    const d = new Date(timestamp);
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const mo = String(d.getUTCMonth() + 1).padStart(2, "0");
+    return `${dd}.${mo} ${utcTimeLabel(timestamp)}`;
+}
+
+function nextUtcMidnight(nowMs) {
+    const d = new Date(Number(nowMs));
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+}
+
+function headerValue(headers, name) {
+    if (!headers) return "";
+    const lower = String(name).toLowerCase();
+    if (typeof headers.get === "function") {
+        const value = headers.get(name);
+        return value == null ? "" : String(value);
+    }
+    for (const key of Object.keys(headers)) {
+        if (key.toLowerCase() === lower) {
+            const value = headers[key];
+            return Array.isArray(value) ? String(value[0] || "") : String(value || "");
+        }
+    }
+    return "";
+}
+
+function parseDurationMs(value) {
+    const s = String(value == null ? "" : value).trim();
+    if (!s) return null;
+    let total = 0;
+    let matched = false;
+    const re = /(\d+(?:\.\d+)?)(ms|s|m|h|d)/g;
+    let m;
+    while ((m = re.exec(s))) {
+        matched = true;
+        const n = Number(m[1]);
+        const unit = m[2];
+        const factor =
+            unit === "ms" ? 1 : unit === "s" ? 1000 : unit === "m" ? 60000 : unit === "h" ? 3600000 : 86400000;
+        total += n * factor;
+    }
+    if (matched) return total;
+    if (/^\d+(?:\.\d+)?$/.test(s)) return Number(s) * 1000;
+    return null;
+}
+
+function toFiniteNumber(value) {
+    if (value == null || value === "") return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
 }
 
 function formatUntil(timestamp, nowMs) {
@@ -174,6 +261,10 @@ module.exports = plugin.defineWindow((ctx) => {
         typeof options.openrouterEndpoint === "string" && options.openrouterEndpoint.trim()
             ? options.openrouterEndpoint.trim()
             : "https://openrouter.ai/api/v1/credits";
+    const openrouterKeyEndpoint =
+        typeof options.openrouterKeyEndpoint === "string" && options.openrouterKeyEndpoint.trim()
+            ? options.openrouterKeyEndpoint.trim()
+            : "https://openrouter.ai/api/v1/key";
     const openrouterRefreshSeconds = Math.max(
         15,
         Number(options.openrouterRefreshSeconds) || refreshSeconds
@@ -190,6 +281,49 @@ module.exports = plugin.defineWindow((ctx) => {
         15,
         Number(options.agnesRefreshSeconds) || refreshSeconds
     );
+
+    // Google Gemini options (no balance/quota endpoint is available with an API key).
+    const googleApiKey = typeof options.googleApiKey === "string" ? options.googleApiKey.trim() : "";
+
+    // Groq options.
+    const groqApiKey = typeof options.groqApiKey === "string" ? options.groqApiKey.trim() : "";
+    const groqEndpoint =
+        typeof options.groqEndpoint === "string" && options.groqEndpoint.trim()
+            ? options.groqEndpoint.trim()
+            : "https://api.groq.com/openai/v1/models";
+    const groqRefreshSeconds = Math.max(15, Number(options.groqRefreshSeconds) || refreshSeconds);
+
+    // GitHub Copilot options.
+    const githubCopilotTokenRaw =
+        typeof options.githubCopilotToken === "string" ? options.githubCopilotToken.trim() : "";
+    const githubCopilotToken = githubCopilotTokenRaw.replace(/^Bearer\s+/i, "").trim();
+    const githubCopilotEndpoint =
+        typeof options.githubCopilotEndpoint === "string" && options.githubCopilotEndpoint.trim()
+            ? options.githubCopilotEndpoint.trim()
+            : "https://api.github.com/copilot_internal/user";
+    const githubCopilotRefreshSeconds = Math.max(
+        15,
+        Number(options.githubCopilotRefreshSeconds) || refreshSeconds
+    );
+
+    // SandBase options.
+    const sandbaseApiKey =
+        typeof options.sandbaseApiKey === "string" ? options.sandbaseApiKey.trim() : "";
+    const sandbaseEndpoint =
+        typeof options.sandbaseEndpoint === "string" && options.sandbaseEndpoint.trim()
+            ? options.sandbaseEndpoint.trim()
+            : "https://api.sandbase.ai/v1/account/balance";
+    const sandbaseRefreshSeconds = Math.max(
+        15,
+        Number(options.sandbaseRefreshSeconds) || refreshSeconds
+    );
+    const sandbaseFreeDailyLimit = Math.max(
+        0,
+        options.sandbaseFreeDailyLimit != null && Number.isFinite(Number(options.sandbaseFreeDailyLimit))
+            ? Number(options.sandbaseFreeDailyLimit)
+            : 200
+    );
+    const sandbaseFreeDataDailyLimit = 100;
 
     // The Deploy portal rotates its session cookie on every response. The Store keeps
     // the freshest cookie across app restarts; a changed options.deployCookie wins.
@@ -235,6 +369,8 @@ module.exports = plugin.defineWindow((ctx) => {
         totalCredits: null,
         totalUsage: null,
         balance: null,
+        freeDaily: null,
+        keyError: "",
         updatedAt: 0,
         error: "",
     };
@@ -244,6 +380,38 @@ module.exports = plugin.defineWindow((ctx) => {
         topup: null,
         bonus: null,
         currency: "USD",
+        updatedAt: 0,
+        error: "",
+    };
+    let gmState = {
+        status: googleApiKey ? "ready" : "no-key",
+        updatedAt: 0,
+        error: "",
+    };
+    let grState = {
+        status: groqApiKey ? "loading" : "no-key",
+        requests: null,
+        tokens: null,
+        resetRequestsAt: 0,
+        resetTokensAt: 0,
+        updatedAt: 0,
+        error: "",
+    };
+    let cpState = {
+        status: githubCopilotToken ? "loading" : "no-key",
+        plan: "",
+        sku: "",
+        quotas: [],
+        resetAt: 0,
+        updatedAt: 0,
+        error: "",
+    };
+    let sbState = {
+        status: sandbaseApiKey ? "loading" : "no-key",
+        balance: null,
+        bonus: null,
+        cash: null,
+        creditLimit: null,
         updatedAt: 0,
         error: "",
     };
@@ -282,6 +450,26 @@ module.exports = plugin.defineWindow((ctx) => {
 
     function setAgState(next) {
         agState = next;
+        changed.Fire();
+    }
+
+    function setGmState(next) {
+        gmState = next;
+        changed.Fire();
+    }
+
+    function setGrState(next) {
+        grState = next;
+        changed.Fire();
+    }
+
+    function setCpState(next) {
+        cpState = next;
+        changed.Fire();
+    }
+
+    function setSbState(next) {
+        sbState = next;
         changed.Fire();
     }
 
@@ -433,16 +621,15 @@ module.exports = plugin.defineWindow((ctx) => {
 
     async function fetchOpenRouter() {
         if (!openrouterApiKey) return;
+        const headers = {
+            Authorization: "Bearer " + openrouterApiKey,
+            Accept: "application/json",
+        };
         try {
-            const res = await Http.FetchAsync({
-                url: openrouterEndpoint,
-                method: "GET",
-                headers: {
-                    Authorization: "Bearer " + openrouterApiKey,
-                    Accept: "application/json",
-                },
-                timeout: 15,
-            });
+            const [res, keyRes] = await Promise.all([
+                Http.FetchAsync({ url: openrouterEndpoint, method: "GET", headers, timeout: 15 }),
+                Http.FetchAsync({ url: openrouterKeyEndpoint, method: "GET", headers, timeout: 15 }),
+            ]);
             if (stopped) return;
 
             if (!res.ok) {
@@ -452,6 +639,8 @@ module.exports = plugin.defineWindow((ctx) => {
                     totalCredits: orState.totalCredits,
                     totalUsage: orState.totalUsage,
                     balance: orState.balance,
+                    freeDaily: orState.freeDaily,
+                    keyError: orState.keyError,
                     updatedAt: orState.updatedAt,
                     error: reason,
                 });
@@ -473,10 +662,41 @@ module.exports = plugin.defineWindow((ctx) => {
                     totalCredits: orState.totalCredits,
                     totalUsage: orState.totalUsage,
                     balance: orState.balance,
+                    freeDaily: orState.freeDaily,
+                    keyError: orState.keyError,
                     updatedAt: orState.updatedAt,
                     error: "в ответе нет total_credits/total_usage",
                 });
                 return;
+            }
+
+            let freeDaily = null;
+            let keyError = "";
+            if (keyRes && keyRes.ok) {
+                let keyData = keyRes.json;
+                if (!keyData && typeof keyRes.text === "string" && keyRes.text.length > 0) {
+                    try {
+                        keyData = JSON.parse(keyRes.text);
+                    } catch (_) {}
+                }
+                const kp =
+                    keyData && keyData.data && typeof keyData.data === "object"
+                        ? keyData.data
+                        : null;
+                const f =
+                    kp && kp.free_model_daily_requests && typeof kp.free_model_daily_requests === "object"
+                        ? kp.free_model_daily_requests
+                        : null;
+                if (f) {
+                    const used = Number(f.used);
+                    const limit = Number(f.limit);
+                    const remaining = Number(f.remaining);
+                    if (Number.isFinite(used) && Number.isFinite(limit) && Number.isFinite(remaining)) {
+                        freeDaily = { used, limit, remaining };
+                    }
+                }
+            } else if (keyRes) {
+                keyError = keyRes.error ? String(keyRes.error) : `HTTP ${keyRes.status}`;
             }
 
             setOrState({
@@ -484,6 +704,8 @@ module.exports = plugin.defineWindow((ctx) => {
                 totalCredits,
                 totalUsage,
                 balance: totalCredits - totalUsage,
+                freeDaily,
+                keyError,
                 updatedAt: System.Now(),
                 error: "",
             });
@@ -496,6 +718,8 @@ module.exports = plugin.defineWindow((ctx) => {
                 totalCredits: orState.totalCredits,
                 totalUsage: orState.totalUsage,
                 balance: orState.balance,
+                freeDaily: orState.freeDaily,
+                keyError: orState.keyError,
                 updatedAt: orState.updatedAt,
                 error: reason,
             });
@@ -582,6 +806,252 @@ module.exports = plugin.defineWindow((ctx) => {
                 bonus: agState.bonus,
                 currency: agState.currency,
                 updatedAt: agState.updatedAt,
+                error: reason,
+            });
+        }
+    }
+
+    async function fetchGroq() {
+        if (!groqApiKey) return;
+        try {
+            const res = await Http.FetchAsync({
+                url: groqEndpoint,
+                method: "GET",
+                headers: {
+                    Authorization: "Bearer " + groqApiKey,
+                    Accept: "application/json",
+                },
+                timeout: 15,
+            });
+            if (stopped) return;
+
+            if (!res.ok) {
+                const reason = res.error ? String(res.error) : `HTTP ${res.status}`;
+                setGrState({
+                    status: "error",
+                    requests: grState.requests,
+                    tokens: grState.tokens,
+                    resetRequestsAt: grState.resetRequestsAt,
+                    resetTokensAt: grState.resetTokensAt,
+                    updatedAt: grState.updatedAt,
+                    error: reason,
+                });
+                return;
+            }
+
+            const now = System.Now();
+            const parse = (kind) => {
+                const limit = toFiniteNumber(
+                    headerValue(res.headers, `x-ratelimit-limit-${kind}`)
+                );
+                const remaining = toFiniteNumber(
+                    headerValue(res.headers, `x-ratelimit-remaining-${kind}`)
+                );
+                const resetMs = parseDurationMs(
+                    headerValue(res.headers, `x-ratelimit-reset-${kind}`)
+                );
+                if (limit == null && remaining == null && resetMs == null) return null;
+                return {
+                    limit,
+                    remaining,
+                    resetAt: resetMs != null ? now + resetMs : 0,
+                };
+            };
+            const requests = parse("requests");
+            const tokens = parse("tokens");
+            setGrState({
+                status: "ready",
+                requests,
+                tokens,
+                resetRequestsAt: requests && requests.resetAt ? requests.resetAt : 0,
+                resetTokensAt: tokens && tokens.resetAt ? tokens.resetAt : 0,
+                updatedAt: now,
+                error: "",
+            });
+        } catch (err) {
+            if (stopped) return;
+            const reason = err && err.message ? String(err.message) : "request failed";
+            Console.Warn("opencode-balance: groq:", reason);
+            setGrState({
+                status: "error",
+                requests: grState.requests,
+                tokens: grState.tokens,
+                resetRequestsAt: grState.resetRequestsAt,
+                resetTokensAt: grState.resetTokensAt,
+                updatedAt: grState.updatedAt,
+                error: reason,
+            });
+        }
+    }
+
+    async function fetchCopilot() {
+        if (!githubCopilotToken) return;
+        try {
+            const res = await Http.FetchAsync({
+                url: githubCopilotEndpoint,
+                method: "GET",
+                headers: {
+                    Authorization: "Bearer " + githubCopilotToken,
+                    Accept: "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2025-04-01",
+                    "User-Agent": "opencode-balance",
+                    "Editor-Version": "vscode/1.99.0",
+                },
+                timeout: 15,
+            });
+            if (stopped) return;
+
+            if (!res.ok) {
+                const reason = res.error ? String(res.error) : `HTTP ${res.status}`;
+                setCpState({
+                    status: "error",
+                    plan: cpState.plan,
+                    sku: cpState.sku,
+                    quotas: cpState.quotas,
+                    resetAt: cpState.resetAt,
+                    updatedAt: cpState.updatedAt,
+                    error: reason,
+                });
+                return;
+            }
+
+            let data = res.json;
+            if (!data && typeof res.text === "string" && res.text.length > 0) {
+                data = JSON.parse(res.text);
+            }
+            if (!data || typeof data !== "object") {
+                setCpState({
+                    status: "error",
+                    plan: cpState.plan,
+                    sku: cpState.sku,
+                    quotas: cpState.quotas,
+                    resetAt: cpState.resetAt,
+                    updatedAt: cpState.updatedAt,
+                    error: "пустой ответ GitHub Copilot",
+                });
+                return;
+            }
+
+            const quotas = [];
+            if (data.quota_snapshots && typeof data.quota_snapshots === "object") {
+                for (const id of Object.keys(data.quota_snapshots)) {
+                    const raw = data.quota_snapshots[id];
+                    if (!raw || typeof raw !== "object") continue;
+                    const limit = toFiniteNumber(
+                        raw.entitlement != null ? raw.entitlement : raw.quota_remaining
+                    );
+                    const remaining = toFiniteNumber(
+                        raw.remaining != null ? raw.remaining : raw.quota_remaining
+                    );
+                    quotas.push({
+                        id,
+                        limit,
+                        remaining,
+                        unlimited: raw.unlimited === true,
+                        hasQuota: raw.has_quota !== false,
+                        percent: toFiniteNumber(raw.percent_remaining),
+                    });
+                }
+            }
+
+            const resetRaw = data.quota_reset_date_utc || data.quota_reset_date;
+            let resetAt = 0;
+            if (resetRaw) {
+                const parsed = Date.parse(String(resetRaw));
+                if (Number.isFinite(parsed)) resetAt = parsed;
+            }
+
+            setCpState({
+                status: "ready",
+                plan: data.copilot_plan ? String(data.copilot_plan) : "",
+                sku: data.access_type_sku ? String(data.access_type_sku) : "",
+                quotas,
+                resetAt,
+                updatedAt: System.Now(),
+                error: "",
+            });
+        } catch (err) {
+            if (stopped) return;
+            const reason = err && err.message ? String(err.message) : "request failed";
+            Console.Warn("opencode-balance: copilot:", reason);
+            setCpState({
+                status: "error",
+                plan: cpState.plan,
+                sku: cpState.sku,
+                quotas: cpState.quotas,
+                resetAt: cpState.resetAt,
+                updatedAt: cpState.updatedAt,
+                error: reason,
+            });
+        }
+    }
+
+    async function fetchSandbase() {
+        if (!sandbaseApiKey) return;
+        try {
+            const res = await Http.FetchAsync({
+                url: sandbaseEndpoint,
+                method: "GET",
+                headers: {
+                    Authorization: "Bearer " + sandbaseApiKey,
+                    Accept: "application/json",
+                },
+                timeout: 15,
+            });
+            if (stopped) return;
+
+            if (!res.ok) {
+                const reason = res.error ? String(res.error) : `HTTP ${res.status}`;
+                setSbState({
+                    status: "error",
+                    balance: sbState.balance,
+                    bonus: sbState.bonus,
+                    cash: sbState.cash,
+                    creditLimit: sbState.creditLimit,
+                    updatedAt: sbState.updatedAt,
+                    error: reason,
+                });
+                return;
+            }
+
+            let data = res.json;
+            if (!data && typeof res.text === "string" && res.text.length > 0) {
+                data = JSON.parse(res.text);
+            }
+            const balance = data && typeof data === "object" ? toFiniteNumber(data.balance) : null;
+            if (!data || balance == null) {
+                setSbState({
+                    status: "error",
+                    balance: sbState.balance,
+                    bonus: sbState.bonus,
+                    cash: sbState.cash,
+                    creditLimit: sbState.creditLimit,
+                    updatedAt: sbState.updatedAt,
+                    error: "в ответе нет balance",
+                });
+                return;
+            }
+
+            setSbState({
+                status: "ready",
+                balance,
+                bonus: toFiniteNumber(data.bonus_balance),
+                cash: toFiniteNumber(data.cash_balance),
+                creditLimit: toFiniteNumber(data.credit_limit),
+                updatedAt: System.Now(),
+                error: "",
+            });
+        } catch (err) {
+            if (stopped) return;
+            const reason = err && err.message ? String(err.message) : "request failed";
+            Console.Warn("opencode-balance: sandbase:", reason);
+            setSbState({
+                status: "error",
+                balance: sbState.balance,
+                bonus: sbState.bonus,
+                cash: sbState.cash,
+                creditLimit: sbState.creditLimit,
+                updatedAt: sbState.updatedAt,
                 error: reason,
             });
         }
@@ -808,9 +1278,21 @@ module.exports = plugin.defineWindow((ctx) => {
             };
         }
         if (orState.balance != null) {
+            const now = System.Now();
+            const resetAt = nextUtcMidnight(now);
+            const free = orState.freeDaily;
+            const parts = [formatMoney(orState.balance, "USD")];
             let help = `Баланс OpenRouter: ${formatMoney(orState.balance, "USD")}`;
             help += `\nКредиты: ${formatMoney(orState.totalCredits, "USD")}`;
             help += `\nИспользовано: ${formatMoney(orState.totalUsage, "USD")}`;
+            if (free) {
+                parts.push(`free ${free.remaining}/${free.limit}`);
+                parts.push(`сброс ${formatUntil(resetAt, now)} (${utcDateTimeLabel(resetAt)})`);
+                help += `\nБесплатные модели: осталось ${free.remaining} из ${free.limit} (использовано ${free.used})`;
+                help += `\nСброс бесплатного лимита: ${utcDateTimeLabel(resetAt)} (через ${formatUntil(resetAt, now)})`;
+            } else if (orState.keyError) {
+                help += `\nБесплатный лимит: ошибка ${orState.keyError}`;
+            }
             if (orState.updatedAt > 0) {
                 help += `\nОбновлено: ${timeLabel(orState.updatedAt)}`;
             }
@@ -818,9 +1300,10 @@ module.exports = plugin.defineWindow((ctx) => {
                 help += `\nОшибка обновления: ${orState.error}`;
             }
             const negative = Number(orState.balance) < 0;
+            const limited = free && free.remaining <= 0;
             const color =
-                orState.status === "error" || negative ? "status-warning" : "text-base";
-            return { text: formatMoney(orState.balance, "USD"), color, help };
+                orState.status === "error" || negative || limited ? "status-warning" : "text-base";
+            return { text: parts.join(" · "), color, help };
         }
         if (orState.status === "loading") {
             return { text: "…", color: "text-base", help: "Загрузка баланса OpenRouter" };
@@ -848,6 +1331,7 @@ module.exports = plugin.defineWindow((ctx) => {
             if (agState.bonus != null) {
                 help += `\nБонусы: ${formatMoney(agState.bonus, agState.currency)}`;
             }
+            help += "\nБесплатные модели Agnes не списывают баланс; отдельный лимит через API не отдаётся";
             if (agState.updatedAt > 0) {
                 help += `\nОбновлено: ${timeLabel(agState.updatedAt)}`;
             }
@@ -857,7 +1341,11 @@ module.exports = plugin.defineWindow((ctx) => {
             const negative = Number(agState.balance) < 0;
             const color =
                 agState.status === "error" || negative ? "status-warning" : "text-base";
-            return { text: formatMoney(agState.balance, agState.currency), color, help };
+            return {
+                text: `${formatMoney(agState.balance, agState.currency)} · free модели`,
+                color,
+                help,
+            };
         }
         if (agState.status === "loading") {
             return { text: "…", color: "text-base", help: "Загрузка баланса Agnes AI" };
@@ -866,6 +1354,197 @@ module.exports = plugin.defineWindow((ctx) => {
             text: "—",
             color: "status-danger",
             help: agState.error ? `Ошибка: ${agState.error}` : "Баланс недоступен",
+        };
+    }
+
+    function geminiParts() {
+        if (gmState.status === "no-key") {
+            return {
+                text: "нет API-ключа",
+                color: "text-weaker",
+                help: "Добавьте options.googleApiKey в opencode.json для плагина opencode-balance",
+            };
+        }
+        let help = "Gemini API: баланс и фактический тариф по API-ключу недоступны";
+        help += "\nБесплатные лимиты и расход смотрите в AI Studio: https://aistudio.google.com/rate-limit";
+        help += "\nДневные квоты сбрасываются в 00:00 PT (America/Los_Angeles)";
+        help += "\nЕсли в проекте включён биллинг, действует платный тариф";
+        return { text: "free tier · сброс 00:00 PT", color: "text-base", help };
+    }
+
+    function groqParts() {
+        if (grState.status === "no-key") {
+            return {
+                text: "нет API-ключа",
+                color: "text-weaker",
+                help: "Добавьте options.groqApiKey в opencode.json для плагина opencode-balance",
+            };
+        }
+        const req = grState.requests;
+        const tok = grState.tokens;
+        if (req || tok) {
+            const now = System.Now();
+            const parts = [];
+            let help = "Groq API (лимиты ключа)";
+            if (req && req.limit != null && req.remaining != null) {
+                parts.push(`free ${req.remaining}/${req.limit}`);
+                help += `\nЗапросы: осталось ${req.remaining} из ${req.limit}`;
+                if (req.resetAt > 0) {
+                    help += ` · сброс ${dateTimeLabel(req.resetAt)} (через ${formatUntil(req.resetAt, now)})`;
+                }
+            }
+            if (tok && tok.limit != null && tok.remaining != null) {
+                help += `\nТокены: осталось ${tok.remaining} из ${tok.limit}`;
+                if (tok.resetAt > 0) {
+                    help += ` · сброс ${dateTimeLabel(tok.resetAt)} (через ${formatUntil(tok.resetAt, now)})`;
+                }
+            }
+            const resetAt =
+                req && req.resetAt > 0 ? req.resetAt : tok && tok.resetAt > 0 ? tok.resetAt : 0;
+            if (resetAt > 0) {
+                parts.push(`сброс ${formatUntil(resetAt, now)} (${dateTimeLabel(resetAt)})`);
+            }
+            if (parts.length === 0) parts.push("free tier");
+            if (grState.updatedAt > 0) help += `\nОбновлено: ${timeLabel(grState.updatedAt)}`;
+            if (grState.status === "error") help += `\nОшибка обновления: ${grState.error}`;
+            const limited =
+                (req && req.limit != null && req.remaining != null && req.remaining <= 0) ||
+                (tok && tok.limit != null && tok.remaining != null && tok.remaining <= 0);
+            const color = grState.status === "error" || limited ? "status-warning" : "text-base";
+            return { text: parts.join(" · "), color, help };
+        }
+        if (grState.status === "ready") {
+            return {
+                text: "free tier",
+                color: "text-base",
+                help: "Groq API: ключ активен, но лимиты не вернулись в заголовках ответа",
+            };
+        }
+        if (grState.status === "loading") {
+            return { text: "…", color: "text-base", help: "Загрузка лимитов Groq" };
+        }
+        return {
+            text: "—",
+            color: "status-danger",
+            help: grState.error ? `Ошибка: ${grState.error}` : "Лимиты Groq недоступны",
+        };
+    }
+
+    function copilotParts() {
+        if (cpState.status === "no-key") {
+            return {
+                text: "нет токена",
+                color: "text-weaker",
+                help: "Добавьте options.githubCopilotToken в opencode.json для плагина opencode-balance",
+            };
+        }
+        if (cpState.quotas.length > 0) {
+            const now = System.Now();
+            const shortName = (id) =>
+                id === "chat"
+                    ? "chat"
+                    : id === "completions"
+                    ? "comp"
+                    : id === "premium_interactions"
+                    ? "prem"
+                    : id;
+            const fullName = (id) =>
+                id === "chat"
+                    ? "Чат"
+                    : id === "completions"
+                    ? "Автодополнение"
+                    : id === "premium_interactions"
+                    ? "Premium"
+                    : id;
+            const parts = [];
+            let help = "GitHub Copilot";
+            if (cpState.plan) help += ` (${cpState.plan}${cpState.sku ? ` · ${cpState.sku}` : ""})`;
+            let limited = false;
+            for (const q of cpState.quotas) {
+                const hasNumbers = q.limit != null || q.remaining != null;
+                if (q.unlimited) {
+                    parts.push(`${shortName(q.id)} ∞`);
+                    help += `\n${fullName(q.id)}: без ограничений`;
+                    continue;
+                }
+                if (!hasNumbers) continue;
+                if ((q.limit || 0) <= 0 && (q.remaining || 0) <= 0) continue;
+                const rem = q.remaining != null ? q.remaining : "—";
+                const lim = q.limit != null ? q.limit : "—";
+                parts.push(`${shortName(q.id)} ${rem}/${lim}`);
+                const pct = q.percent != null ? ` (${Math.round(q.percent)}%)` : "";
+                help += `\n${fullName(q.id)}: ${rem} из ${lim}${pct}`;
+                if (q.hasQuota && q.limit != null && q.limit > 0 && q.remaining != null && q.remaining <= 0) {
+                    limited = true;
+                }
+            }
+            if (cpState.resetAt > 0) {
+                parts.push(
+                    `сброс ${formatUntil(cpState.resetAt, now)} (${utcDateTimeLabel(cpState.resetAt)})`
+                );
+                help += `\nСброс квоты: ${utcDateTimeLabel(cpState.resetAt)} (через ${formatUntil(cpState.resetAt, now)})`;
+            }
+            if (parts.length === 0) parts.push("free tier");
+            if (cpState.updatedAt > 0) help += `\nОбновлено: ${timeLabel(cpState.updatedAt)}`;
+            if (cpState.status === "error") help += `\nОшибка обновления: ${cpState.error}`;
+            const color = cpState.status === "error" || limited ? "status-warning" : "text-base";
+            return { text: parts.join(" · "), color, help };
+        }
+        if (cpState.status === "ready") {
+            return {
+                text: "free tier",
+                color: "text-base",
+                help: "GitHub Copilot: квоты не найдены в ответе API",
+            };
+        }
+        if (cpState.status === "loading") {
+            return { text: "…", color: "text-base", help: "Загрузка квот GitHub Copilot" };
+        }
+        return {
+            text: "—",
+            color: "status-danger",
+            help: cpState.error ? `Ошибка: ${cpState.error}` : "Квоты GitHub Copilot недоступны",
+        };
+    }
+
+    function sandbaseParts() {
+        if (sbState.status === "no-key") {
+            return {
+                text: "нет API-ключа",
+                color: "text-weaker",
+                help: "Добавьте options.sandbaseApiKey в opencode.json для плагина opencode-balance",
+            };
+        }
+        if (sbState.balance != null) {
+            const now = System.Now();
+            const resetAt = nextUtcMidnight(now);
+            const parts = [formatMoney(sbState.balance, "USD")];
+            let help = `Баланс SandBase: ${formatMoney(sbState.balance, "USD")}`;
+            if (sbState.bonus != null) help += `\nБонусы: ${formatMoney(sbState.bonus, "USD")}`;
+            if (sbState.cash != null) help += `\nКэш: ${formatMoney(sbState.cash, "USD")}`;
+            if (sbState.creditLimit != null) {
+                help += `\nКредитный лимит: ${formatMoney(sbState.creditLimit, "USD")}`;
+            }
+            if (sandbaseFreeDailyLimit > 0) {
+                parts.push(`free ${sandbaseFreeDailyLimit}/д`);
+                parts.push(`сброс ${formatUntil(resetAt, now)} (${utcDateTimeLabel(resetAt)})`);
+                help += `\nБесплатные модели: до ${sandbaseFreeDailyLimit} запросов в день (уровень Bronze по умолчанию; счётчик не отдаётся API)`;
+                help += `\nБесплатные data API: до ${sandbaseFreeDataDailyLimit} вызовов в день`;
+                help += `\nСброс: ${utcDateTimeLabel(resetAt)} (через ${formatUntil(resetAt, now)})`;
+            }
+            if (sbState.updatedAt > 0) help += `\nОбновлено: ${timeLabel(sbState.updatedAt)}`;
+            if (sbState.status === "error") help += `\nОшибка обновления: ${sbState.error}`;
+            const negative = Number(sbState.balance) < 0;
+            const color = sbState.status === "error" || negative ? "status-warning" : "text-base";
+            return { text: parts.join(" · "), color, help };
+        }
+        if (sbState.status === "loading") {
+            return { text: "…", color: "text-base", help: "Загрузка баланса SandBase" };
+        }
+        return {
+            text: "—",
+            color: "status-danger",
+            help: sbState.error ? `Ошибка: ${sbState.error}` : "Баланс SandBase недоступен",
         };
     }
 
@@ -907,12 +1586,14 @@ module.exports = plugin.defineWindow((ctx) => {
         const limited = windows.filter((w) => w.m.limited);
         let resetAt = null;
         if (limited.length > 0) {
-            resetAt = Math.min(...limited.map((w) => w.m.resetsAt));
+            // When several windows are exhausted, access returns only after the
+            // last exhausted window resets (e.g. monthly outlives weekly).
+            resetAt = Math.max(...limited.map((w) => w.m.resetsAt));
         } else if (windows.length > 0) {
             resetAt = Math.min(...windows.map((w) => w.m.resetsAt));
         }
         if (resetAt != null) {
-            parts.push(`сброс ${formatUntil(resetAt, now)}`);
+            parts.push(`сброс ${formatUntil(resetAt, now)} (${dateTimeLabel(resetAt)})`);
         }
 
         let help = "OpenCode Go";
@@ -959,6 +1640,10 @@ module.exports = plugin.defineWindow((ctx) => {
                 if (active === "opencode") return renderBalance("OpenCode", openCodeParts());
                 if (active === "openrouter") return renderBalance("OpenRouter", openRouterParts());
                 if (active === "agnes") return renderBalance("Agnes AI", agnesParts());
+                if (active === "google") return renderBalance("Gemini", geminiParts());
+                if (active === "groq") return renderBalance("Groq", groqParts());
+                if (active === "copilot") return renderBalance("Copilot", copilotParts());
+                if (active === "sandbase") return renderBalance("SandBase", sandbaseParts());
                 return renderBalance("DeepSeek", deepSeekParts());
             });
         },
@@ -1014,6 +1699,36 @@ module.exports = plugin.defineWindow((ctx) => {
         },
     });
 
+    ctx.AddCommand({
+        id: "refresh-groq",
+        title: "Groq: обновить лимиты",
+        run: () => {
+            if (activeNow() !== "groq") return;
+            lastFetchAt = System.Now();
+            task.spawn(fetchGroq);
+        },
+    });
+
+    ctx.AddCommand({
+        id: "refresh-copilot",
+        title: "GitHub Copilot: обновить лимиты",
+        run: () => {
+            if (activeNow() !== "copilot") return;
+            lastFetchAt = System.Now();
+            task.spawn(fetchCopilot);
+        },
+    });
+
+    ctx.AddCommand({
+        id: "refresh-sandbase",
+        title: "SandBase: обновить баланс",
+        run: () => {
+            if (activeNow() !== "sandbase") return;
+            lastFetchAt = System.Now();
+            task.spawn(fetchSandbase);
+        },
+    });
+
     ctx.Disposing.Connect(() => {
         stopped = true;
     });
@@ -1037,6 +1752,12 @@ module.exports = plugin.defineWindow((ctx) => {
                         ? openrouterRefreshSeconds
                         : active === "agnes"
                         ? agnesRefreshSeconds
+                        : active === "groq"
+                        ? groqRefreshSeconds
+                        : active === "copilot"
+                        ? githubCopilotRefreshSeconds
+                        : active === "sandbase"
+                        ? sandbaseRefreshSeconds
                         : refreshSeconds;
                 if (lastFetchAt === 0 || now - lastFetchAt >= interval * 1000) {
                     lastFetchAt = now;
@@ -1048,8 +1769,14 @@ module.exports = plugin.defineWindow((ctx) => {
                         await fetchOpenCode();
                     } else if (active === "openrouter") {
                         await fetchOpenRouter();
-                    } else {
+                    } else if (active === "agnes") {
                         await fetchAgnes();
+                    } else if (active === "groq") {
+                        await fetchGroq();
+                    } else if (active === "copilot") {
+                        await fetchCopilot();
+                    } else if (active === "sandbase") {
+                        await fetchSandbase();
                     }
                 }
             }
