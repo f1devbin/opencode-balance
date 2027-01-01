@@ -10,6 +10,12 @@ The balance row updates only while its provider is selected: **DeepSeek** (API b
 
 > Keywords: opencode plugin, opencode desktop, balance widget, API balance, credit balance, free tier, free quota, usage limits, rate limits, reset time, quota, DeepSeek balance, Deploy balance, OpenRouter balance, Agnes AI balance, Gemini quota, Groq limits, GitHub Copilot quota, SandBase balance, OpenCode Go limits.
 
+## Screenshots
+
+![OpenCode model picker with green and red limit badges](assets/model-picker-badges.png)
+
+*Model picker in OpenCode Desktop: **green** — the limit is not exhausted, **red** — the limit is exhausted or the configured provider is unavailable.*
+
 ## Features
 
 | Provider (`providerId`) | What is shown | Data source |

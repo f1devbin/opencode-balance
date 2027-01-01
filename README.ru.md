@@ -10,6 +10,12 @@
 
 > Ключевые слова: opencode plugin, opencode desktop, balance widget, API balance, credit balance, free tier, free quota, usage limits, rate limits, reset time, quota, DeepSeek balance, Deploy balance, OpenRouter balance, Agnes AI balance, Gemini quota, Groq limits, GitHub Copilot quota, SandBase balance, OpenCode Go limits.
 
+## Скриншоты
+
+![Список моделей OpenCode с зелёными и красными значками лимитов](assets/model-picker-badges.png)
+
+*Список моделей в OpenCode Desktop: **зелёный** — лимит не исчерпан, **красный** — лимит исчерпан или настроенный провайдер недоступен.*
+
 ## Возможности
 
 | Провайдер (`providerId`) | Что показывается | Источник данных |
