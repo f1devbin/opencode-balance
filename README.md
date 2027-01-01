@@ -8,7 +8,7 @@ English | [Русский](README.ru.md)
 
 The balance row updates only while its provider is selected: **DeepSeek** (API balance in USD and CNY), **Deploy** (credit balance in USD), **OpenRouter** (credit balance in USD plus free-model daily quota), **Agnes AI** (account balance in USD and free models), **Google Gemini** (free tier and daily reset note), **Groq** (free/key rate limits and reset), **GitHub Copilot** (chat/completions quotas and monthly reset), **SandBase** (balance in USD plus free-model daily allowance), and **OpenCode / OpenCode Go** (5-hour, weekly and monthly usage limits with percent used and reset time).
 
-> Keywords: opencode plugin, opencode desktop, balance widget, API balance, credit balance, free tier, free quota, usage limits, rate limits, reset time, quota, DeepSeek balance, Deploy balance, OpenRouter balance, Agnes AI balance, Gemini quota, Groq limits, GitHub Copilot quota, SandBase balance, OpenCode Go limits.
+> Keywords: opencode plugin, opencode desktop, balance widget, API balance, credit balance, free tier, free quota, usage limits, rate limits, reset time, quota, DeepSeek balance, Deploy balance, OpenRouter balance, Agnes AI balance, Gemini quota, Groq limits, GitHub Copilot quota, SandBase balance, Z.AI free models, OrcaRouter free models, cheapLLM free models, OpenCode Go limits.
 
 ## Screenshots
 
@@ -28,12 +28,13 @@ The balance row updates only while its provider is selected: **DeepSeek** (API b
 | [**Groq**](https://groq.com/) (`groq`) | Free-tier/key request and token rate limits with reset time when returned in `x-ratelimit-*` headers; `free tier` otherwise | `GET https://api.groq.com/openai/v1/models` with your Groq API key |
 | [**GitHub Copilot**](https://github.com/features/copilot) (`github-copilot`, `copilot`) | Chat, completions and premium quota remaining/entitlement (e.g. `chat 200/200 · comp 2000/2000`) and monthly reset time | `GET https://api.github.com/copilot_internal/user` with your GitHub Copilot OAuth token |
 | [**SandBase**](https://www.sandbase.ai/) (`sandbase`) | Balance in USD (e.g. `-$0.01`), bonus/cash breakdown, free-model daily allowance (`free 200/д`) and UTC reset time | `GET https://api.sandbase.ai/v1/account/balance` with your SandBase API key |
+| [**Z.AI / OrcaRouter / cheapLLM**](https://z.ai/) (`zai`, `orcarouter`, `cheapllm`) | `free` for enabled free models; non-free models show `нет данных` because these providers' balance/limits are not tracked | No API request; free status comes from the OpenCode catalog (`Models.Get`) |
 | [**OpenCode / OpenCode Go**](https://opencode.ai/console) (`opencode`, `opencode-go`) | Used percent of the 5-hour rolling, weekly and monthly limits, limit-reached state, effective reset time for exhausted windows, and Console budgets (if any) | Local OpenCode server: `GET /api/experimental/usage/limits` |
 
 Details:
 
 - The row is **hidden** when the selected provider is not one of the above (or when a free DeepSeek model is selected). Provider statuses are still refreshed in the background at startup and when the model picker opens so model rows can be marked.
-- Model picker rows get a **`🟢`** badge when the limit is not exhausted and a **`🔴`** badge (with `critical: true`) when the limit is exhausted or the configured provider is unavailable. For example, OpenCode Go models become red when any rolling/weekly/monthly window is limited; OpenRouter free models follow `free_model_daily_requests` while paid models follow the credit balance; GitHub Copilot follows chat/completions quotas; SandBase free models follow the free daily allowance while paid models follow the balance; free models of untracked providers are green.
+- Model picker rows get a **`🟢`** badge when the limit is not exhausted and a **`🔴`** badge (with `critical: true`) when the limit is exhausted or the configured provider is unavailable. For example, OpenCode Go models become red when any rolling/weekly/monthly window is limited; OpenRouter free models follow `free_model_daily_requests` while paid models follow the credit balance; GitHub Copilot follows chat/completions quotas; SandBase free models follow the free daily allowance while paid models follow the balance; free models of Z.AI, OrcaRouter and cheapLLM are green and show `free` in the row.
 - Switching back to a provider refreshes its data immediately; while selected, data is refreshed every 60 seconds by default.
 - Reset time in the row is shown as a countdown plus the date and time in parentheses, e.g. `сброс 20д 5ч (21.01 10:41)`; OpenRouter/SandBase/Copilot UTC resets show `UTC` in the parentheses, and each window's individual reset is also listed in the tooltip.
 - Hover the row for a tooltip with the full breakdown and update time.

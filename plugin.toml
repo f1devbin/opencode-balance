@@ -1,8 +1,8 @@
 #:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
 id = "opencode-balance"
 name = "OpenCode Balance"
-version = "1.5.0"
+version = "1.6.0"
 contract = "1.0"
 entry = "init.js"
-description = "Shows API balance, credits, free quotas and usage limits (DeepSeek, Deploy, OpenRouter, Agnes AI, Google Gemini, Groq, GitHub Copilot, SandBase, OpenCode Go) under the composer and marks model-picker rows green/red by remaining limit"
+description = "Shows API balance, credits, free quotas and usage limits (DeepSeek, Deploy, OpenRouter, Agnes AI, Google Gemini, Groq, GitHub Copilot, SandBase, OpenCode Go, plus free models of Z.AI, OrcaRouter and cheapLLM) under the composer and marks model-picker rows green/red by remaining limit"
 capabilities = ["network"]

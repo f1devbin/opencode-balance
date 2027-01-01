@@ -69,6 +69,22 @@ function isSandbase(model) {
     return String(model.providerId || "").toLowerCase() === "sandbase";
 }
 
+function isZai(model) {
+    if (!model) return false;
+    const provider = String(model.providerId || "").toLowerCase();
+    return provider === "zai" || provider === "z-ai";
+}
+
+function isOrcaRouter(model) {
+    if (!model) return false;
+    return String(model.providerId || "").toLowerCase() === "orcarouter";
+}
+
+function isCheapLLM(model) {
+    if (!model) return false;
+    return String(model.providerId || "").toLowerCase() === "cheapllm";
+}
+
 function activeProvider(model) {
     if (isPaidDeepSeek(model)) return "deepseek";
     if (isDeploy(model)) return "deploy";
@@ -79,6 +95,9 @@ function activeProvider(model) {
     if (isGroq(model)) return "groq";
     if (isGithubCopilot(model)) return "copilot";
     if (isSandbase(model)) return "sandbase";
+    if (isZai(model)) return "zai";
+    if (isOrcaRouter(model)) return "orcarouter";
+    if (isCheapLLM(model)) return "cheapllm";
     return null;
 }
 
@@ -1561,6 +1580,26 @@ module.exports = plugin.defineWindow((ctx) => {
         };
     }
 
+    function freeOnlyParts(label, model) {
+        const providerId = model && model.providerId ? model.providerId : "";
+        const modelId = model && model.modelId ? model.modelId : "";
+        const free = isFreeModelEntry({
+            providerId,
+            modelId,
+            name: model && model.name,
+        });
+        if (!free) {
+            return {
+                text: "нет данных",
+                color: "text-weaker",
+                help: `${label}: баланс и лимиты этого провайдера не отслеживаются`,
+            };
+        }
+        let help = `${label}: бесплатная модель`;
+        help += "\nБаланс и лимиты провайдера через API не отслеживаются";
+        return { text: "free", color: "text-base", help };
+    }
+
     function openCodeParts() {
         const hasData = ocState.go != null || ocState.budgets.length > 0;
         if (!hasData) {
@@ -1634,9 +1673,16 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     function isFreeModelEntry(entry) {
-        if (entry && entry.free === true) return true;
-        const id = String((entry && entry.modelId) || "").toLowerCase();
-        const name = String((entry && entry.name) || "").toLowerCase();
+        if (!entry) return false;
+        if (entry.free === true) return true;
+        if (Models && typeof Models.Get === "function") {
+            try {
+                const info = Models.Get(entry.providerId, entry.modelId);
+                if (info && info.paid === false) return true;
+            } catch (_) {}
+        }
+        const id = String(entry.modelId || "").toLowerCase();
+        const name = String(entry.name || "").toLowerCase();
         return (
             id.includes(":free") ||
             name.includes("(free") ||
@@ -1813,6 +1859,13 @@ module.exports = plugin.defineWindow((ctx) => {
                 if (active === "groq") return renderBalance("Groq", groqParts());
                 if (active === "copilot") return renderBalance("Copilot", copilotParts());
                 if (active === "sandbase") return renderBalance("SandBase", sandbaseParts());
+                if (active === "zai") return renderBalance("Z.AI", freeOnlyParts("Z.AI", model));
+                if (active === "orcarouter") {
+                    return renderBalance("OrcaRouter", freeOnlyParts("OrcaRouter", model));
+                }
+                if (active === "cheapllm") {
+                    return renderBalance("cheapLLM", freeOnlyParts("cheapLLM", model));
+                }
                 return renderBalance("DeepSeek", deepSeekParts());
             });
         },
