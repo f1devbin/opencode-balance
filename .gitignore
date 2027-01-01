@@ -1,0 +1,14 @@
+# Local secrets and private configuration — never commit
+opencode.json
+opencode.json.bak*
+*.secret
+api-keys.secret
+.env
+.env.*
+
+# Local backups / logs
+backups/
+*.log
+
+# Dependencies
+node_modules/
