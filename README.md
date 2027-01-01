@@ -6,9 +6,9 @@ English | [Русский](README.ru.md)
 
 **OpenCode Balance** is a plugin for [OpenCode Desktop](https://opencode.ai) that shows the **API balance, credit balance and usage limits** of the provider selected in the composer — right under the prompt input (`window.bottom`).
 
-The balance row updates only while its provider is selected: **DeepSeek** (API balance in USD and CNY), **Deploy** (credit balance in USD), and **OpenCode / OpenCode Go** (5-hour, weekly and monthly usage limits with percent used and reset time).
+The balance row updates only while its provider is selected: **DeepSeek** (API balance in USD and CNY), **Deploy** (credit balance in USD), **OpenRouter** (credit balance in USD), **Agnes AI** (account balance in USD), and **OpenCode / OpenCode Go** (5-hour, weekly and monthly usage limits with percent used and reset time).
 
-> Keywords: opencode plugin, opencode desktop, balance widget, API balance, credit balance, usage limits, rate limits, reset time, quota, DeepSeek balance, Deploy balance, OpenCode Go limits.
+> Keywords: opencode plugin, opencode desktop, balance widget, API balance, credit balance, usage limits, rate limits, reset time, quota, DeepSeek balance, Deploy balance, OpenRouter balance, Agnes AI balance, OpenCode Go limits.
 
 ## Features
 
@@ -16,6 +16,8 @@ The balance row updates only while its provider is selected: **DeepSeek** (API b
 |---|---|---|
 | [**DeepSeek**](https://platform.deepseek.com/) — paid DeepSeek models (`deepseek`) | Balance in USD and CNY (e.g. `$0.00 · ¥-0.01`); warning when the account is unavailable | `GET https://api.deepseek.com/user/balance` with your DeepSeek API key |
 | [**Deploy**](https://portal.deploy.com/) (`deploy`) | Credit balance in USD (e.g. `$59.68`) | `GET https://ajax-portal.deploy.com/api/organization/<orgId>/balance` with the `hive-portal-production` portal cookie |
+| [**OpenRouter**](https://openrouter.ai/) (`openrouter`) | Credit balance in USD (e.g. `-$0.14`); total credits and usage in the tooltip | `GET https://openrouter.ai/api/v1/credits` with your OpenRouter API key |
+| [**Agnes AI**](https://platform.agnes-ai.com/) (`agnes`) | Account balance in USD (e.g. `$0.00`); top-up and bonus parts in the tooltip | `GET https://platform-backend.agnes-ai.com/api/user/balance` with the platform session token (`Authorization: Bearer ...`) |
 | [**OpenCode / OpenCode Go**](https://opencode.ai/console) (`opencode`, `opencode-go`) | Used percent of the 5-hour rolling, weekly and monthly limits, limit-reached state, nearest reset time, and Console budgets (if any) | Local OpenCode server: `GET /api/experimental/usage/limits` |
 
 Details:
@@ -45,7 +47,9 @@ Details:
            "apiKey": "sk-your-deepseek-api-key",
            "refreshSeconds": 60,
            "deployCookie": "hive-portal-production=...",
-           "deployOrgId": "your-org-id"
+           "deployOrgId": "your-org-id",
+           "openrouterApiKey": "sk-or-v1-...",
+           "agnesToken": "your-agnes-session-token"
          }
        }
      ]
@@ -70,6 +74,12 @@ All options live under the plugin `options` object:
 | `deployEndpoint` | `https://ajax-portal.deploy.com/api/organization/<deployOrgId>/balance` | Override the Deploy balance endpoint. |
 | `deployRefreshSeconds` | `refreshSeconds` | Refresh period for the Deploy balance, minimum 15 s. |
 | `opencodeRefreshSeconds` | `refreshSeconds` | Refresh period for OpenCode usage limits, minimum 15 s. |
+| `openrouterApiKey` | — | OpenRouter API key (`Authorization: Bearer ...`). When empty, the OpenRouter row shows "нет API-ключа". |
+| `openrouterEndpoint` | `https://openrouter.ai/api/v1/credits` | OpenRouter credits endpoint. |
+| `openrouterRefreshSeconds` | `refreshSeconds` | Refresh period for the OpenRouter balance, minimum 15 s. |
+| `agnesToken` | — | Agnes AI platform session token from browser `localStorage.token` (or the full `Bearer ...` string). When empty, the Agnes AI row shows "нет токена". |
+| `agnesEndpoint` | `https://platform-backend.agnes-ai.com/api/user/balance` | Agnes AI balance endpoint. |
+| `agnesRefreshSeconds` | `refreshSeconds` | Refresh period for the Agnes AI balance, minimum 15 s. |
 
 ## Provider notes
 
@@ -86,6 +96,20 @@ Deploy does not expose a public API-key endpoint for the credit balance; the bal
 3. Put it into `options.deployCookie`.
 
 Every balance response from the portal rotates the cookie (`Set-Cookie`). The plugin stores the freshest cookie through the OpenCode plugin `Store` service, reuses it on the next refresh and across app restarts. A changed `options.deployCookie` in the config always replaces the stored value. If the cookie expires, the row shows `HTTP 401` in the tooltip — copy a fresh cookie from the browser and update the option.
+
+### OpenRouter
+
+Create an API key in [OpenRouter settings](https://openrouter.ai/settings/keys) and put it in `options.openrouterApiKey`. The plugin calls `GET https://openrouter.ai/api/v1/credits` and shows `total_credits - total_usage` as the available balance. Negative balances on free-tier accounts are highlighted as a warning; the tooltip shows total credits and usage separately.
+
+### Agnes AI
+
+Agnes AI does not expose the real account balance through an API key; the platform UI reads it from `platform-backend.agnes-ai.com/api/user/balance` with the logged-in session token:
+
+1. Sign in at [platform.agnes-ai.com](https://platform.agnes-ai.com) and open the Billing → Balance page.
+2. DevTools → **Application → Local Storage → `https://platform.agnes-ai.com`** → copy the `token` value.
+3. Put it into `options.agnesToken` (the plugin also accepts a full `Bearer ...` string).
+
+The endpoint returns amounts in minor units (`total_minor`, `topup_balance_minor`, `bonus_balance_minor`); the plugin converts them to USD and shows the top-up and bonus parts in the tooltip. The session token is a credential and expires over time: on `HTTP 401` copy a fresh `token` from the browser and update the option.
 
 ### OpenCode / OpenCode Go
 
@@ -107,6 +131,8 @@ Available in the command palette while the matching provider is selected:
 - **DeepSeek: обновить баланс** — refresh DeepSeek balance immediately
 - **Deploy: обновить баланс** — refresh Deploy balance immediately
 - **OpenCode: обновить лимиты** — refresh OpenCode usage limits immediately
+- **OpenRouter: обновить баланс** — refresh OpenRouter balance immediately
+- **Agnes AI: обновить баланс** — refresh Agnes AI balance immediately
 
 (UI labels are currently in Russian; pull requests with localization are welcome.)
 
@@ -115,9 +141,10 @@ Available in the command palette while the matching provider is selected:
 - Do not commit `opencode.json`, API keys, session cookies or `backups/` — they are covered by `.gitignore`.
 - The plugin only makes read-only GET requests to the endpoints listed above.
 - `deployCookie` is a session credential for the Deploy portal; treat it like a password.
+- `openrouterApiKey` and `agnesToken` are provider credentials; treat them like passwords and never commit them.
 
 ## License
 
 [MIT](LICENSE) © 2027 f1devbin
 
-This is an unofficial community plugin and is not affiliated with OpenCode, DeepSeek, or Deploy.
+This is an unofficial community plugin and is not affiliated with OpenCode, DeepSeek, Deploy, OpenRouter, or Agnes AI.

@@ -37,10 +37,22 @@ function isOpenCode(model) {
     return provider === "opencode" || provider === "opencode-go";
 }
 
+function isOpenRouter(model) {
+    if (!model) return false;
+    return String(model.providerId || "").toLowerCase() === "openrouter";
+}
+
+function isAgnes(model) {
+    if (!model) return false;
+    return String(model.providerId || "").toLowerCase() === "agnes";
+}
+
 function activeProvider(model) {
     if (isPaidDeepSeek(model)) return "deepseek";
     if (isDeploy(model)) return "deploy";
     if (isOpenCode(model)) return "opencode";
+    if (isOpenRouter(model)) return "openrouter";
+    if (isAgnes(model)) return "agnes";
     return null;
 }
 
@@ -65,9 +77,12 @@ function extractSetCookie(header) {
 
 function formatMoney(value, currency) {
     const num = Number(value);
-    const text = Number.isFinite(num) ? num.toFixed(2) : String(value);
+    const text = Number.isFinite(num) ? Math.abs(num).toFixed(2) : String(value);
+    const sign = Number.isFinite(num) && num < 0 ? "-" : "";
     const symbol = CURRENCY_SYMBOL[currency];
-    return symbol ? `${symbol}${text}` : `${text} ${currency || ""}`.trim();
+    return symbol
+        ? `${sign}${symbol}${text}`
+        : `${sign}${text} ${currency || ""}`.trim();
 }
 
 function timeLabel(timestamp) {
@@ -152,6 +167,30 @@ module.exports = plugin.defineWindow((ctx) => {
         Number(options.opencodeRefreshSeconds) || refreshSeconds
     );
 
+    // OpenRouter options.
+    const openrouterApiKey =
+        typeof options.openrouterApiKey === "string" ? options.openrouterApiKey.trim() : "";
+    const openrouterEndpoint =
+        typeof options.openrouterEndpoint === "string" && options.openrouterEndpoint.trim()
+            ? options.openrouterEndpoint.trim()
+            : "https://openrouter.ai/api/v1/credits";
+    const openrouterRefreshSeconds = Math.max(
+        15,
+        Number(options.openrouterRefreshSeconds) || refreshSeconds
+    );
+
+    // Agnes AI options.
+    const agnesTokenRaw = typeof options.agnesToken === "string" ? options.agnesToken.trim() : "";
+    const agnesToken = agnesTokenRaw.replace(/^Bearer\s+/i, "").trim();
+    const agnesEndpoint =
+        typeof options.agnesEndpoint === "string" && options.agnesEndpoint.trim()
+            ? options.agnesEndpoint.trim()
+            : "https://platform-backend.agnes-ai.com/api/user/balance";
+    const agnesRefreshSeconds = Math.max(
+        15,
+        Number(options.agnesRefreshSeconds) || refreshSeconds
+    );
+
     // The Deploy portal rotates its session cookie on every response. The Store keeps
     // the freshest cookie across app restarts; a changed options.deployCookie wins.
     const storedCookie = Store.Value("deployCookie", "");
@@ -191,6 +230,23 @@ module.exports = plugin.defineWindow((ctx) => {
         updatedAt: 0,
         error: "",
     };
+    let orState = {
+        status: openrouterApiKey ? "loading" : "no-key",
+        totalCredits: null,
+        totalUsage: null,
+        balance: null,
+        updatedAt: 0,
+        error: "",
+    };
+    let agState = {
+        status: agnesToken ? "loading" : "no-key",
+        balance: null,
+        topup: null,
+        bonus: null,
+        currency: "USD",
+        updatedAt: 0,
+        error: "",
+    };
 
     function currentModel() {
         try {
@@ -216,6 +272,16 @@ module.exports = plugin.defineWindow((ctx) => {
 
     function setOcState(next) {
         ocState = next;
+        changed.Fire();
+    }
+
+    function setOrState(next) {
+        orState = next;
+        changed.Fire();
+    }
+
+    function setAgState(next) {
+        agState = next;
         changed.Fire();
     }
 
@@ -360,6 +426,162 @@ module.exports = plugin.defineWindow((ctx) => {
                 status: "error",
                 balance: depState.balance,
                 updatedAt: depState.updatedAt,
+                error: reason,
+            });
+        }
+    }
+
+    async function fetchOpenRouter() {
+        if (!openrouterApiKey) return;
+        try {
+            const res = await Http.FetchAsync({
+                url: openrouterEndpoint,
+                method: "GET",
+                headers: {
+                    Authorization: "Bearer " + openrouterApiKey,
+                    Accept: "application/json",
+                },
+                timeout: 15,
+            });
+            if (stopped) return;
+
+            if (!res.ok) {
+                const reason = res.error ? String(res.error) : `HTTP ${res.status}`;
+                setOrState({
+                    status: "error",
+                    totalCredits: orState.totalCredits,
+                    totalUsage: orState.totalUsage,
+                    balance: orState.balance,
+                    updatedAt: orState.updatedAt,
+                    error: reason,
+                });
+                return;
+            }
+
+            let data = res.json;
+            if (!data && typeof res.text === "string" && res.text.length > 0) {
+                data = JSON.parse(res.text);
+            }
+
+            const payload = data && data.data && typeof data.data === "object" ? data.data : null;
+            const totalCredits = payload ? Number(payload.total_credits) : NaN;
+            const totalUsage = payload ? Number(payload.total_usage) : NaN;
+
+            if (!payload || !Number.isFinite(totalCredits) || !Number.isFinite(totalUsage)) {
+                setOrState({
+                    status: "error",
+                    totalCredits: orState.totalCredits,
+                    totalUsage: orState.totalUsage,
+                    balance: orState.balance,
+                    updatedAt: orState.updatedAt,
+                    error: "в ответе нет total_credits/total_usage",
+                });
+                return;
+            }
+
+            setOrState({
+                status: "ready",
+                totalCredits,
+                totalUsage,
+                balance: totalCredits - totalUsage,
+                updatedAt: System.Now(),
+                error: "",
+            });
+        } catch (err) {
+            if (stopped) return;
+            const reason = err && err.message ? String(err.message) : "request failed";
+            Console.Warn("opencode-balance: openrouter:", reason);
+            setOrState({
+                status: "error",
+                totalCredits: orState.totalCredits,
+                totalUsage: orState.totalUsage,
+                balance: orState.balance,
+                updatedAt: orState.updatedAt,
+                error: reason,
+            });
+        }
+    }
+
+    async function fetchAgnes() {
+        if (!agnesToken) return;
+        try {
+            const res = await Http.FetchAsync({
+                url: agnesEndpoint,
+                method: "GET",
+                headers: {
+                    Authorization: "Bearer " + agnesToken,
+                    Accept: "application/json",
+                },
+                timeout: 15,
+            });
+            if (stopped) return;
+
+            if (!res.ok) {
+                const reason = res.error ? String(res.error) : `HTTP ${res.status}`;
+                setAgState({
+                    status: "error",
+                    balance: agState.balance,
+                    topup: agState.topup,
+                    bonus: agState.bonus,
+                    currency: agState.currency,
+                    updatedAt: agState.updatedAt,
+                    error: reason,
+                });
+                return;
+            }
+
+            let data = res.json;
+            if (!data && typeof res.text === "string" && res.text.length > 0) {
+                data = JSON.parse(res.text);
+            }
+
+            const payload =
+                data && data.data && typeof data.data === "object" ? data.data : null;
+            const toUnits = (value) => {
+                const n = Number(value);
+                return Number.isFinite(n) ? n / 100 : null;
+            };
+            const rawTotal =
+                payload && payload.total_minor != null
+                    ? payload.total_minor
+                    : payload && payload.available_total_minor != null
+                    ? payload.available_total_minor
+                    : null;
+            const balance = rawTotal != null ? toUnits(rawTotal) : null;
+
+            if (!payload || balance == null) {
+                setAgState({
+                    status: "error",
+                    balance: agState.balance,
+                    topup: agState.topup,
+                    bonus: agState.bonus,
+                    currency: agState.currency,
+                    updatedAt: agState.updatedAt,
+                    error: "в ответе нет total_minor",
+                });
+                return;
+            }
+
+            setAgState({
+                status: "ready",
+                balance,
+                topup: toUnits(payload.topup_balance_minor),
+                bonus: toUnits(payload.bonus_balance_minor),
+                currency: String(payload.currency || "USD").toUpperCase(),
+                updatedAt: System.Now(),
+                error: "",
+            });
+        } catch (err) {
+            if (stopped) return;
+            const reason = err && err.message ? String(err.message) : "request failed";
+            Console.Warn("opencode-balance: agnes:", reason);
+            setAgState({
+                status: "error",
+                balance: agState.balance,
+                topup: agState.topup,
+                bonus: agState.bonus,
+                currency: agState.currency,
+                updatedAt: agState.updatedAt,
                 error: reason,
             });
         }
@@ -577,6 +799,76 @@ module.exports = plugin.defineWindow((ctx) => {
         };
     }
 
+    function openRouterParts() {
+        if (orState.status === "no-key") {
+            return {
+                text: "нет API-ключа",
+                color: "text-weaker",
+                help: "Добавьте options.openrouterApiKey в opencode.json для плагина opencode-balance",
+            };
+        }
+        if (orState.balance != null) {
+            let help = `Баланс OpenRouter: ${formatMoney(orState.balance, "USD")}`;
+            help += `\nКредиты: ${formatMoney(orState.totalCredits, "USD")}`;
+            help += `\nИспользовано: ${formatMoney(orState.totalUsage, "USD")}`;
+            if (orState.updatedAt > 0) {
+                help += `\nОбновлено: ${timeLabel(orState.updatedAt)}`;
+            }
+            if (orState.status === "error") {
+                help += `\nОшибка обновления: ${orState.error}`;
+            }
+            const negative = Number(orState.balance) < 0;
+            const color =
+                orState.status === "error" || negative ? "status-warning" : "text-base";
+            return { text: formatMoney(orState.balance, "USD"), color, help };
+        }
+        if (orState.status === "loading") {
+            return { text: "…", color: "text-base", help: "Загрузка баланса OpenRouter" };
+        }
+        return {
+            text: "—",
+            color: "status-danger",
+            help: orState.error ? `Ошибка: ${orState.error}` : "Баланс недоступен",
+        };
+    }
+
+    function agnesParts() {
+        if (agState.status === "no-key") {
+            return {
+                text: "нет токена",
+                color: "text-weaker",
+                help: "Добавьте options.agnesToken в opencode.json для плагина opencode-balance",
+            };
+        }
+        if (agState.balance != null) {
+            let help = `Баланс Agnes AI: ${formatMoney(agState.balance, agState.currency)}`;
+            if (agState.topup != null) {
+                help += `\nПополнение: ${formatMoney(agState.topup, agState.currency)}`;
+            }
+            if (agState.bonus != null) {
+                help += `\nБонусы: ${formatMoney(agState.bonus, agState.currency)}`;
+            }
+            if (agState.updatedAt > 0) {
+                help += `\nОбновлено: ${timeLabel(agState.updatedAt)}`;
+            }
+            if (agState.status === "error") {
+                help += `\nОшибка обновления: ${agState.error}`;
+            }
+            const negative = Number(agState.balance) < 0;
+            const color =
+                agState.status === "error" || negative ? "status-warning" : "text-base";
+            return { text: formatMoney(agState.balance, agState.currency), color, help };
+        }
+        if (agState.status === "loading") {
+            return { text: "…", color: "text-base", help: "Загрузка баланса Agnes AI" };
+        }
+        return {
+            text: "—",
+            color: "status-danger",
+            help: agState.error ? `Ошибка: ${agState.error}` : "Баланс недоступен",
+        };
+    }
+
     function openCodeParts() {
         const hasData = ocState.go != null || ocState.budgets.length > 0;
         if (!hasData) {
@@ -665,6 +957,8 @@ module.exports = plugin.defineWindow((ctx) => {
                 if (!active) return null;
                 if (active === "deploy") return renderBalance("Deploy", deployParts());
                 if (active === "opencode") return renderBalance("OpenCode", openCodeParts());
+                if (active === "openrouter") return renderBalance("OpenRouter", openRouterParts());
+                if (active === "agnes") return renderBalance("Agnes AI", agnesParts());
                 return renderBalance("DeepSeek", deepSeekParts());
             });
         },
@@ -700,6 +994,26 @@ module.exports = plugin.defineWindow((ctx) => {
         },
     });
 
+    ctx.AddCommand({
+        id: "refresh-openrouter",
+        title: "OpenRouter: обновить баланс",
+        run: () => {
+            if (activeNow() !== "openrouter") return;
+            lastFetchAt = System.Now();
+            task.spawn(fetchOpenRouter);
+        },
+    });
+
+    ctx.AddCommand({
+        id: "refresh-agnes",
+        title: "Agnes AI: обновить баланс",
+        run: () => {
+            if (activeNow() !== "agnes") return;
+            lastFetchAt = System.Now();
+            task.spawn(fetchAgnes);
+        },
+    });
+
     ctx.Disposing.Connect(() => {
         stopped = true;
     });
@@ -719,6 +1033,10 @@ module.exports = plugin.defineWindow((ctx) => {
                         ? deployRefreshSeconds
                         : active === "opencode"
                         ? opencodeRefreshSeconds
+                        : active === "openrouter"
+                        ? openrouterRefreshSeconds
+                        : active === "agnes"
+                        ? agnesRefreshSeconds
                         : refreshSeconds;
                 if (lastFetchAt === 0 || now - lastFetchAt >= interval * 1000) {
                     lastFetchAt = now;
@@ -726,8 +1044,12 @@ module.exports = plugin.defineWindow((ctx) => {
                         await fetchDeepSeek();
                     } else if (active === "deploy") {
                         await fetchDeploy();
-                    } else {
+                    } else if (active === "opencode") {
                         await fetchOpenCode();
+                    } else if (active === "openrouter") {
+                        await fetchOpenRouter();
+                    } else {
+                        await fetchAgnes();
                     }
                 }
             }

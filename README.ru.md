@@ -6,7 +6,9 @@
 
 **OpenCode Balance** — плагин для [OpenCode Desktop](https://opencode.ai), который показывает **баланс API, баланс кредитов и израсходованные лимиты** выбранного в композере провайдера прямо под строкой ввода (`window.bottom`).
 
-Строка обновляется и запрашивает данные только пока выбран соответствующий провайдер: **DeepSeek** (баланс API в USD и CNY), **Deploy** (баланс кредитов в USD) и **OpenCode / OpenCode Go** (лимиты за 5 часов, неделю и месяц: сколько израсходовано и когда сброс).
+Строка обновляется и запрашивает данные только пока выбран соответствующий провайдер: **DeepSeek** (баланс API в USD и CNY), **Deploy** (баланс кредитов в USD), **OpenRouter** (баланс кредитов в USD), **Agnes AI** (баланс аккаунта в USD) и **OpenCode / OpenCode Go** (лимиты за 5 часов, неделю и месяц: сколько израсходовано и когда сброс).
+
+> Ключевые слова: opencode plugin, opencode desktop, balance widget, API balance, credit balance, usage limits, rate limits, reset time, quota, DeepSeek balance, Deploy balance, OpenRouter balance, Agnes AI balance, OpenCode Go limits.
 
 ## Возможности
 
@@ -14,6 +16,8 @@
 |---|---|---|
 | [**DeepSeek**](https://platform.deepseek.com/) — платные модели (`deepseek`) | Баланс в USD и CNY (например `$0.00 · ¥-0.01`); предупреждение, если аккаунт недоступен | `GET https://api.deepseek.com/user/balance` по API-ключу DeepSeek |
 | [**Deploy**](https://portal.deploy.com/) (`deploy`) | Баланс кредитов в USD (например `$59.68`) | `GET https://ajax-portal.deploy.com/api/organization/<orgId>/balance` с cookie `hive-portal-production` |
+| [**OpenRouter**](https://openrouter.ai/) (`openrouter`) | Баланс кредитов в USD (например `-$0.14`); кредиты и расход в подсказке | `GET https://openrouter.ai/api/v1/credits` по API-ключу OpenRouter |
+| [**Agnes AI**](https://platform.agnes-ai.com/) (`agnes`) | Баланс аккаунта в USD (например `$0.00`); пополнение и бонусы в подсказке | `GET https://platform-backend.agnes-ai.com/api/user/balance` с токеном сессии платформы (`Authorization: Bearer ...`) |
 | [**OpenCode / OpenCode Go**](https://opencode.ai/console) (`opencode`, `opencode-go`) | Процент использования лимитов 5ч / неделя / месяц, признак исчерпания, ближайшее время сброса, бюджеты Console (если есть) | Локальный сервер OpenCode: `GET /api/experimental/usage/limits` |
 
 - Строка **скрыта и запросы не идут**, если выбран другой провайдер или бесплатная модель DeepSeek.
@@ -40,7 +44,9 @@
            "apiKey": "sk-ваш-ключ-deepseek",
            "refreshSeconds": 60,
            "deployCookie": "hive-portal-production=...",
-           "deployOrgId": "ваш-org-id"
+           "deployOrgId": "ваш-org-id",
+           "openrouterApiKey": "sk-or-v1-...",
+           "agnesToken": "ваш-токен-сессии-agnes"
          }
        }
      ]
@@ -63,6 +69,12 @@
 | `deployEndpoint` | `https://ajax-portal.deploy.com/api/organization/<deployOrgId>/balance` | Свой эндпоинт баланса Deploy |
 | `deployRefreshSeconds` | = `refreshSeconds` | Период обновления Deploy, не менее 15 с |
 | `opencodeRefreshSeconds` | = `refreshSeconds` | Период обновления лимитов OpenCode, не менее 15 с |
+| `openrouterApiKey` | — | API-ключ OpenRouter (`Authorization: Bearer ...`); без него строка показывает «нет API-ключа» |
+| `openrouterEndpoint` | `https://openrouter.ai/api/v1/credits` | Эндпоинт кредитов OpenRouter |
+| `openrouterRefreshSeconds` | = `refreshSeconds` | Период обновления OpenRouter, не менее 15 с |
+| `agnesToken` | — | Токен сессии платформы Agnes AI из `localStorage.token` в браузере (или строка `Bearer ...`); без него строка показывает «нет токена» |
+| `agnesEndpoint` | `https://platform-backend.agnes-ai.com/api/user/balance` | Эндпоинт баланса Agnes AI |
+| `agnesRefreshSeconds` | = `refreshSeconds` | Период обновления Agnes AI, не менее 15 с |
 
 ## Особенности провайдеров
 
@@ -79,6 +91,20 @@
 3. Вставьте в `options.deployCookie`.
 
 Портал **на каждом ответе выдаёт новую cookie** (`Set-Cookie`). Плагин сохраняет свежую cookie через сервис `Store` OpenCode и использует её при следующих запросах и после перезапуска. Изменённое значение `options.deployCookie` в конфиге всегда заменяет сохранённое. Если cookie истекла, в подсказке будет `HTTP 401` — обновите `deployCookie`.
+
+### OpenRouter
+
+Ключ создаётся в [настройках OpenRouter](https://openrouter.ai/settings/keys) и указывается в `options.openrouterApiKey`. Плагин запрашивает `GET https://openrouter.ai/api/v1/credits` и показывает доступный баланс как `total_credits - total_usage`. Отрицательный баланс на бесплатном тарифе подсвечивается предупреждением; в подсказке отдельно выводятся кредиты и расход.
+
+### Agnes AI
+
+У Agnes AI нет API-ключа для реального баланса аккаунта: интерфейс платформы получает его через `platform-backend.agnes-ai.com/api/user/balance` с токеном сессии:
+
+1. Войдите на [platform.agnes-ai.com](https://platform.agnes-ai.com) и откройте Billing → Balance.
+2. DevTools → **Application → Local Storage → `https://platform.agnes-ai.com`** → скопируйте значение `token`.
+3. Вставьте в `options.agnesToken` (плагин также принимает строку `Bearer ...`).
+
+Эндпоинт возвращает суммы в минорных единицах (`total_minor`, `topup_balance_minor`, `bonus_balance_minor`); плагин переводит их в USD и показывает пополнение и бонусы в подсказке. Токен сессии — секрет и со временем истекает: при `HTTP 401` скопируйте свежий `token` из браузера и обновите опцию.
 
 ### OpenCode / OpenCode Go
 
@@ -100,15 +126,18 @@
 - **DeepSeek: обновить баланс**
 - **Deploy: обновить баланс**
 - **OpenCode: обновить лимиты**
+- **OpenRouter: обновить баланс**
+- **Agnes AI: обновить баланс**
 
 ## Безопасность
 
 - Не коммитьте `opencode.json`, API-ключи, cookie и папку `backups/` — они в `.gitignore`.
 - Плагин делает только GET-запросы к перечисленным эндпоинтам.
 - `deployCookie` — сессионный секрет портала Deploy; храните его как пароль.
+- `openrouterApiKey` и `agnesToken` — секреты провайдеров; храните их как пароли и не коммитьте.
 
 ## Лицензия
 
 [MIT](LICENSE) © 2027 f1devbin
 
-Неофициальный плагин сообщества; не связан с OpenCode, DeepSeek и Deploy.
+Неофициальный плагин сообщества; не связан с OpenCode, DeepSeek, Deploy, OpenRouter и Agnes AI.
