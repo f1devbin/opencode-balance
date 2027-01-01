@@ -208,14 +208,14 @@ function toFiniteNumber(value) {
 function formatUntil(timestamp, nowMs) {
     let ms = Number(timestamp) - Number(nowMs);
     if (!Number.isFinite(ms)) return "—";
-    if (ms <= 0) return "сейчас";
+    if (ms <= 0) return "now";
     const totalMin = Math.ceil(ms / 60000);
     const days = Math.floor(totalMin / 1440);
     const hours = Math.floor((totalMin % 1440) / 60);
     const mins = totalMin % 60;
-    if (days > 0) return `${days}д ${hours}ч`;
-    if (hours > 0) return `${hours}ч ${mins}м`;
-    return `${mins}м`;
+    if (days > 0) return `${days}d ${hours}h`;
+    if (hours > 0) return `${hours}h ${mins}m`;
+    return `${mins}m`;
 }
 
 function percentLabel(percent) {
@@ -646,7 +646,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     status: "error",
                     balance: depState.balance,
                     updatedAt: depState.updatedAt,
-                    error: "в ответе нет balance",
+                    error: "no balance in response",
                 });
                 return;
             }
@@ -716,7 +716,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     freeDaily: orState.freeDaily,
                     keyError: orState.keyError,
                     updatedAt: orState.updatedAt,
-                    error: "в ответе нет total_credits/total_usage",
+                    error: "no total_credits/total_usage in response",
                 });
                 return;
             }
@@ -832,7 +832,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     bonus: agState.bonus,
                     currency: agState.currency,
                     updatedAt: agState.updatedAt,
-                    error: "в ответе нет total_minor",
+                    error: "no total_minor in response",
                 });
                 return;
             }
@@ -1038,7 +1038,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     accessOk: cpState.accessOk,
                     accessError: cpState.accessError,
                     updatedAt: cpState.updatedAt,
-                    error: "пустой ответ GitHub Copilot",
+                    error: "empty GitHub Copilot response",
                 });
                 return;
             }
@@ -1170,7 +1170,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     cash: sbState.cash,
                     creditLimit: sbState.creditLimit,
                     updatedAt: sbState.updatedAt,
-                    error: "в ответе нет balance",
+                    error: "no balance in response",
                 });
                 return;
             }
@@ -1209,7 +1209,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     budgets: ocState.budgets,
                     workspace: ocState.workspace,
                     updatedAt: ocState.updatedAt,
-                    error: "сервер OpenCode недоступен",
+                    error: "OpenCode server unavailable",
                 });
                 return;
             }
@@ -1346,24 +1346,24 @@ module.exports = plugin.defineWindow((ctx) => {
             return Number.isFinite(num) ? num.toFixed(2) : String(value);
         };
         const currency = info.currency || "?";
-        return `${symbol}${amount(info.total)} ${currency}  (пополнено: ${symbol}${amount(info.toppedUp)}, бонус: ${symbol}${amount(info.granted)})`;
+        return `${symbol}${amount(info.total)} ${currency}  (topped up: ${symbol}${amount(info.toppedUp)}, bonus: ${symbol}${amount(info.granted)})`;
     }
 
     function deepSeekParts() {
         if (dsState.status === "no-key") {
             return {
-                text: "нет API-ключа",
+                text: "no API key",
                 color: "text-weaker",
-                help: "Добавьте options.apiKey в opencode.json для плагина opencode-balance",
+                help: "Add options.apiKey to opencode.json for the opencode-balance plugin",
             };
         }
         if (dsState.infos.length > 0) {
             let help = dsState.infos.map(detailLine).join("\n");
             if (dsState.updatedAt > 0) {
-                help += `\nОбновлено: ${timeLabel(dsState.updatedAt)}`;
+                help += `\nUpdated: ${timeLabel(dsState.updatedAt)}`;
             }
             if (dsState.status === "error") {
-                help += `\nОшибка обновления: ${dsState.error}`;
+                help += `\nRefresh error: ${dsState.error}`;
             }
             const color =
                 dsState.status === "unavailable" || dsState.status === "error"
@@ -1372,30 +1372,30 @@ module.exports = plugin.defineWindow((ctx) => {
             return { text: dsState.infos.map(formatAmount).join(" · "), color, help };
         }
         if (dsState.status === "loading") {
-            return { text: "…", color: "text-base", help: "Загрузка баланса DeepSeek" };
+            return { text: "…", color: "text-base", help: "Loading DeepSeek balance" };
         }
         return {
             text: "—",
             color: "status-danger",
-            help: dsState.error ? `Ошибка: ${dsState.error}` : "Баланс недоступен",
+            help: dsState.error ? `Error: ${dsState.error}` : "Balance unavailable",
         };
     }
 
     function deployParts() {
         if (depState.status === "no-key") {
             return {
-                text: "нет cookie",
+                text: "no cookie",
                 color: "text-weaker",
-                help: "Добавьте options.deployCookie в opencode.json для плагина opencode-balance",
+                help: "Add options.deployCookie to opencode.json for the opencode-balance plugin",
             };
         }
         if (depState.balance !== "") {
-            let help = `Баланс Deploy (кредиты): ${formatMoney(depState.balance, "USD")}`;
+            let help = `Deploy balance (credits): ${formatMoney(depState.balance, "USD")}`;
             if (depState.updatedAt > 0) {
-                help += `\nОбновлено: ${timeLabel(depState.updatedAt)}`;
+                help += `\nUpdated: ${timeLabel(depState.updatedAt)}`;
             }
             if (depState.status === "error") {
-                help += `\nОшибка обновления: ${depState.error}`;
+                help += `\nRefresh error: ${depState.error}`;
             }
             const negative = Number(depState.balance) < 0;
             const color =
@@ -1403,21 +1403,21 @@ module.exports = plugin.defineWindow((ctx) => {
             return { text: formatMoney(depState.balance, "USD"), color, help };
         }
         if (depState.status === "loading") {
-            return { text: "…", color: "text-base", help: "Загрузка баланса Deploy" };
+            return { text: "…", color: "text-base", help: "Loading Deploy balance" };
         }
         return {
             text: "—",
             color: "status-danger",
-            help: depState.error ? `Ошибка: ${depState.error}` : "Баланс недоступен",
+            help: depState.error ? `Error: ${depState.error}` : "Balance unavailable",
         };
     }
 
     function openRouterParts() {
         if (orState.status === "no-key") {
             return {
-                text: "нет API-ключа",
+                text: "no API key",
                 color: "text-weaker",
-                help: "Добавьте options.openrouterApiKey в opencode.json для плагина opencode-balance",
+                help: "Add options.openrouterApiKey to opencode.json for the opencode-balance plugin",
             };
         }
         if (orState.balance != null) {
@@ -1425,22 +1425,22 @@ module.exports = plugin.defineWindow((ctx) => {
             const resetAt = nextUtcMidnight(now);
             const free = orState.freeDaily;
             const parts = [formatMoney(orState.balance, "USD")];
-            let help = `Баланс OpenRouter: ${formatMoney(orState.balance, "USD")}`;
-            help += `\nКредиты: ${formatMoney(orState.totalCredits, "USD")}`;
-            help += `\nИспользовано: ${formatMoney(orState.totalUsage, "USD")}`;
+            let help = `OpenRouter balance: ${formatMoney(orState.balance, "USD")}`;
+            help += `\nCredits: ${formatMoney(orState.totalCredits, "USD")}`;
+            help += `\nUsed: ${formatMoney(orState.totalUsage, "USD")}`;
             if (free) {
                 parts.push(`free ${free.remaining}/${free.limit}`);
-                parts.push(`сброс ${formatUntil(resetAt, now)} (${utcDateTimeLabel(resetAt)})`);
-                help += `\nБесплатные модели: осталось ${free.remaining} из ${free.limit} (использовано ${free.used})`;
-                help += `\nСброс бесплатного лимита: ${utcDateTimeLabel(resetAt)} (через ${formatUntil(resetAt, now)})`;
+                parts.push(`reset ${formatUntil(resetAt, now)} (${utcDateTimeLabel(resetAt)})`);
+                help += `\nFree models: ${free.remaining} of ${free.limit} remaining (${free.used} used)`;
+                help += `\nFree limit reset: ${utcDateTimeLabel(resetAt)} (in ${formatUntil(resetAt, now)})`;
             } else if (orState.keyError) {
-                help += `\nБесплатный лимит: ошибка ${orState.keyError}`;
+                help += `\nFree limit error: ${orState.keyError}`;
             }
             if (orState.updatedAt > 0) {
-                help += `\nОбновлено: ${timeLabel(orState.updatedAt)}`;
+                help += `\nUpdated: ${timeLabel(orState.updatedAt)}`;
             }
             if (orState.status === "error") {
-                help += `\nОшибка обновления: ${orState.error}`;
+                help += `\nRefresh error: ${orState.error}`;
             }
             const negative = Number(orState.balance) < 0;
             const limited = free && free.remaining <= 0;
@@ -1449,89 +1449,89 @@ module.exports = plugin.defineWindow((ctx) => {
             return { text: parts.join(" · "), color, help };
         }
         if (orState.status === "loading") {
-            return { text: "…", color: "text-base", help: "Загрузка баланса OpenRouter" };
+            return { text: "…", color: "text-base", help: "Loading OpenRouter balance" };
         }
         return {
             text: "—",
             color: "status-danger",
-            help: orState.error ? `Ошибка: ${orState.error}` : "Баланс недоступен",
+            help: orState.error ? `Error: ${orState.error}` : "Balance unavailable",
         };
     }
 
     function agnesParts() {
         if (agState.status === "no-key") {
             return {
-                text: "нет токена",
+                text: "no token",
                 color: "text-weaker",
-                help: "Добавьте options.agnesToken в opencode.json для плагина opencode-balance",
+                help: "Add options.agnesToken to opencode.json for the opencode-balance plugin",
             };
         }
         if (agState.balance != null) {
-            let help = `Баланс Agnes AI: ${formatMoney(agState.balance, agState.currency)}`;
+            let help = `Agnes AI balance: ${formatMoney(agState.balance, agState.currency)}`;
             if (agState.topup != null) {
-                help += `\nПополнение: ${formatMoney(agState.topup, agState.currency)}`;
+                help += `\nTop-up: ${formatMoney(agState.topup, agState.currency)}`;
             }
             if (agState.bonus != null) {
-                help += `\nБонусы: ${formatMoney(agState.bonus, agState.currency)}`;
+                help += `\nBonuses: ${formatMoney(agState.bonus, agState.currency)}`;
             }
-            help += "\nБесплатные модели Agnes не списывают баланс; отдельный лимит через API не отдаётся";
+            help += "\nAgnes free models do not consume the balance; the separate limit is not exposed by the API";
             if (agState.updatedAt > 0) {
-                help += `\nОбновлено: ${timeLabel(agState.updatedAt)}`;
+                help += `\nUpdated: ${timeLabel(agState.updatedAt)}`;
             }
             if (agState.status === "error") {
-                help += `\nОшибка обновления: ${agState.error}`;
+                help += `\nRefresh error: ${agState.error}`;
             }
             const negative = Number(agState.balance) < 0;
             const color =
                 agState.status === "error" || negative ? "status-warning" : "text-base";
             return {
-                text: `${formatMoney(agState.balance, agState.currency)} · free модели`,
+                text: `${formatMoney(agState.balance, agState.currency)} · free models`,
                 color,
                 help,
             };
         }
         if (agState.status === "loading") {
-            return { text: "…", color: "text-base", help: "Загрузка баланса Agnes AI" };
+            return { text: "…", color: "text-base", help: "Loading Agnes AI balance" };
         }
         return {
             text: "—",
             color: "status-danger",
-            help: agState.error ? `Ошибка: ${agState.error}` : "Баланс недоступен",
+            help: agState.error ? `Error: ${agState.error}` : "Balance unavailable",
         };
     }
 
     function geminiParts() {
         if (gmState.status === "no-key") {
             return {
-                text: "нет API-ключа",
+                text: "no API key",
                 color: "text-weaker",
-                help: "Добавьте options.googleApiKey в opencode.json для плагина opencode-balance",
+                help: "Add options.googleApiKey to opencode.json for the opencode-balance plugin",
             };
         }
         if (gmState.status === "error") {
-            let help = `Gemini API недоступен: ${gmState.error}`;
-            help += "\nБесплатные лимиты и расход смотрите в AI Studio: https://aistudio.google.com/rate-limit";
-            if (gmState.updatedAt > 0) help += `\nОбновлено: ${timeLabel(gmState.updatedAt)}`;
+            let help = `Gemini API unavailable: ${gmState.error}`;
+            help += "\nSee free limits and usage in AI Studio: https://aistudio.google.com/rate-limit";
+            if (gmState.updatedAt > 0) help += `\nUpdated: ${timeLabel(gmState.updatedAt)}`;
             return { text: "—", color: "status-danger", help };
         }
         if (gmState.status === "loading") {
-            return { text: "…", color: "text-base", help: "Проверка доступа Gemini API" };
+            return { text: "…", color: "text-base", help: "Checking Gemini API access" };
         }
-        let help = "Gemini API: ключ активен, баланс и фактический тариф по API-ключу недоступны";
-        if (gmState.models > 0) help += `\nДоступно моделей: ${gmState.models}`;
-        help += "\nБесплатные лимиты и расход смотрите в AI Studio: https://aistudio.google.com/rate-limit";
-        help += "\nДневные квоты сбрасываются в 00:00 PT (America/Los_Angeles)";
-        help += "\nЕсли в проекте включён биллинг, действует платный тариф";
-        if (gmState.updatedAt > 0) help += `\nОбновлено: ${timeLabel(gmState.updatedAt)}`;
-        return { text: "free tier · сброс 00:00 PT", color: "text-base", help };
+        let help = "Gemini API: key is active; balance and actual tier are not exposed via API key";
+        if (gmState.models > 0) help += `\nModels available: ${gmState.models}`;
+        help += "\nSee free limits and usage in AI Studio: https://aistudio.google.com/rate-limit";
+        help += "\nDaily quotas reset at 00:00 PT (America/Los_Angeles)";
+        help += "\nIf billing is enabled for the project, paid rates apply";
+        if (gmState.updatedAt > 0) help += `\nUpdated: ${timeLabel(gmState.updatedAt)}`;
+        return { text: "free tier · reset 00:00 PT", color: "text-base", help };
     }
 
     function groqParts() {
         if (grState.status === "no-key") {
             return {
-                text: "нет API-ключа",
+                text: "no API key",
                 color: "text-weaker",
-                help: "Добавьте options.groqApiKey в opencode.json для плагина opencode-balance",
+                help: "Add options.groqApiKey to opencode.json for the opencode-balance plugin",
             };
         }
         const req = grState.requests;
@@ -1539,28 +1539,28 @@ module.exports = plugin.defineWindow((ctx) => {
         if (req || tok) {
             const now = System.Now();
             const parts = [];
-            let help = "Groq API (лимиты ключа)";
+            let help = "Groq API (key limits)";
             if (req && req.limit != null && req.remaining != null) {
                 parts.push(`free ${req.remaining}/${req.limit}`);
-                help += `\nЗапросы: осталось ${req.remaining} из ${req.limit}`;
+                help += `\nRequests: ${req.remaining} of ${req.limit} remaining`;
                 if (req.resetAt > 0) {
-                    help += ` · сброс ${dateTimeLabel(req.resetAt)} (через ${formatUntil(req.resetAt, now)})`;
+                    help += ` · reset ${dateTimeLabel(req.resetAt)} (in ${formatUntil(req.resetAt, now)})`;
                 }
             }
             if (tok && tok.limit != null && tok.remaining != null) {
-                help += `\nТокены: осталось ${tok.remaining} из ${tok.limit}`;
+                help += `\nTokens: ${tok.remaining} of ${tok.limit} remaining`;
                 if (tok.resetAt > 0) {
-                    help += ` · сброс ${dateTimeLabel(tok.resetAt)} (через ${formatUntil(tok.resetAt, now)})`;
+                    help += ` · reset ${dateTimeLabel(tok.resetAt)} (in ${formatUntil(tok.resetAt, now)})`;
                 }
             }
             const resetAt =
                 req && req.resetAt > 0 ? req.resetAt : tok && tok.resetAt > 0 ? tok.resetAt : 0;
             if (resetAt > 0) {
-                parts.push(`сброс ${formatUntil(resetAt, now)} (${dateTimeLabel(resetAt)})`);
+                parts.push(`reset ${formatUntil(resetAt, now)} (${dateTimeLabel(resetAt)})`);
             }
             if (parts.length === 0) parts.push("free tier");
-            if (grState.updatedAt > 0) help += `\nОбновлено: ${timeLabel(grState.updatedAt)}`;
-            if (grState.status === "error") help += `\nОшибка обновления: ${grState.error}`;
+            if (grState.updatedAt > 0) help += `\nUpdated: ${timeLabel(grState.updatedAt)}`;
+            if (grState.status === "error") help += `\nRefresh error: ${grState.error}`;
             const limited =
                 (req && req.limit != null && req.remaining != null && req.remaining <= 0) ||
                 (tok && tok.limit != null && tok.remaining != null && tok.remaining <= 0);
@@ -1571,25 +1571,25 @@ module.exports = plugin.defineWindow((ctx) => {
             return {
                 text: "free tier",
                 color: "text-base",
-                help: "Groq API: ключ активен, но лимиты не вернулись в заголовках ответа",
+                help: "Groq API: key is active, but rate-limit headers were not returned",
             };
         }
         if (grState.status === "loading") {
-            return { text: "…", color: "text-base", help: "Загрузка лимитов Groq" };
+            return { text: "…", color: "text-base", help: "Loading Groq limits" };
         }
         return {
             text: "—",
             color: "status-danger",
-            help: grState.error ? `Ошибка: ${grState.error}` : "Лимиты Groq недоступны",
+            help: grState.error ? `Error: ${grState.error}` : "Groq limits unavailable",
         };
     }
 
     function copilotParts() {
         if (cpState.status === "no-key") {
             return {
-                text: "нет токена",
+                text: "no token",
                 color: "text-weaker",
-                help: "Добавьте options.githubCopilotToken в opencode.json для плагина opencode-balance",
+                help: "Add options.githubCopilotToken to opencode.json for the opencode-balance plugin",
             };
         }
         if (cpState.quotas.length > 0) {
@@ -1604,9 +1604,9 @@ module.exports = plugin.defineWindow((ctx) => {
                     : id;
             const fullName = (id) =>
                 id === "chat"
-                    ? "Чат"
+                    ? "Chat"
                     : id === "completions"
-                    ? "Автодополнение"
+                    ? "Completions"
                     : id === "premium_interactions"
                     ? "Premium"
                     : id;
@@ -1616,13 +1616,13 @@ module.exports = plugin.defineWindow((ctx) => {
             let limited = false;
             const accessDenied = cpState.accessOk === false;
             if (accessDenied) {
-                help += `\nДоступ к моделям: ${cpState.accessError || "нет доступа"}`;
+                help += `\nModel access: ${cpState.accessError || "no access"}`;
             }
             for (const q of cpState.quotas) {
                 const hasNumbers = q.limit != null || q.remaining != null;
                 if (q.unlimited) {
                     parts.push(`${shortName(q.id)} ∞`);
-                    help += `\n${fullName(q.id)}: без ограничений`;
+                    help += `\n${fullName(q.id)}: unlimited`;
                     continue;
                 }
                 if (!hasNumbers) continue;
@@ -1631,22 +1631,22 @@ module.exports = plugin.defineWindow((ctx) => {
                 const lim = q.limit != null ? q.limit : "—";
                 parts.push(`${shortName(q.id)} ${rem}/${lim}`);
                 const pct = q.percent != null ? ` (${Math.round(q.percent)}%)` : "";
-                help += `\n${fullName(q.id)}: ${rem} из ${lim}${pct}`;
+                help += `\n${fullName(q.id)}: ${rem} of ${lim}${pct}`;
                 if (q.hasQuota && q.limit != null && q.limit > 0 && q.remaining != null && q.remaining <= 0) {
                     limited = true;
                 }
             }
             if (cpState.resetAt > 0) {
                 parts.push(
-                    `сброс ${formatUntil(cpState.resetAt, now)} (${utcDateTimeLabel(cpState.resetAt)})`
+                    `reset ${formatUntil(cpState.resetAt, now)} (${utcDateTimeLabel(cpState.resetAt)})`
                 );
-                help += `\nСброс квоты: ${utcDateTimeLabel(cpState.resetAt)} (через ${formatUntil(cpState.resetAt, now)})`;
+                help += `\nQuota reset: ${utcDateTimeLabel(cpState.resetAt)} (in ${formatUntil(cpState.resetAt, now)})`;
             }
             if (parts.length === 0) parts.push("free tier");
-            if (cpState.updatedAt > 0) help += `\nОбновлено: ${timeLabel(cpState.updatedAt)}`;
-            if (cpState.status === "error") help += `\nОшибка обновления: ${cpState.error}`;
+            if (cpState.updatedAt > 0) help += `\nUpdated: ${timeLabel(cpState.updatedAt)}`;
+            if (cpState.status === "error") help += `\nRefresh error: ${cpState.error}`;
             if (accessDenied) {
-                return { text: "нет доступа", color: "status-warning", help };
+                return { text: "no access", color: "status-warning", help };
             }
             const color = cpState.status === "error" || limited ? "status-warning" : "text-base";
             return { text: parts.join(" · "), color, help };
@@ -1655,66 +1655,66 @@ module.exports = plugin.defineWindow((ctx) => {
             return {
                 text: "free tier",
                 color: "text-base",
-                help: "GitHub Copilot: квоты не найдены в ответе API",
+                help: "GitHub Copilot: no quotas found in API response",
             };
         }
         if (cpState.status === "loading") {
-            return { text: "…", color: "text-base", help: "Загрузка квот GitHub Copilot" };
+            return { text: "…", color: "text-base", help: "Loading GitHub Copilot quotas" };
         }
         return {
             text: "—",
             color: "status-danger",
-            help: cpState.error ? `Ошибка: ${cpState.error}` : "Квоты GitHub Copilot недоступны",
+            help: cpState.error ? `Error: ${cpState.error}` : "GitHub Copilot quotas unavailable",
         };
     }
 
     function sandbaseParts() {
         if (sbState.status === "no-key") {
             return {
-                text: "нет API-ключа",
+                text: "no API key",
                 color: "text-weaker",
-                help: "Добавьте options.sandbaseApiKey в opencode.json для плагина opencode-balance",
+                help: "Add options.sandbaseApiKey to opencode.json for the opencode-balance plugin",
             };
         }
         if (sbState.balance != null) {
             const now = System.Now();
             const resetAt = nextUtcMidnight(now);
             const parts = [formatMoney(sbState.balance, "USD")];
-            let help = `Баланс SandBase: ${formatMoney(sbState.balance, "USD")}`;
-            if (sbState.bonus != null) help += `\nБонусы: ${formatMoney(sbState.bonus, "USD")}`;
-            if (sbState.cash != null) help += `\nКэш: ${formatMoney(sbState.cash, "USD")}`;
+            let help = `SandBase balance: ${formatMoney(sbState.balance, "USD")}`;
+            if (sbState.bonus != null) help += `\nBonuses: ${formatMoney(sbState.bonus, "USD")}`;
+            if (sbState.cash != null) help += `\nCash: ${formatMoney(sbState.cash, "USD")}`;
             if (sbState.creditLimit != null) {
-                help += `\nКредитный лимит: ${formatMoney(sbState.creditLimit, "USD")}`;
+                help += `\nCredit limit: ${formatMoney(sbState.creditLimit, "USD")}`;
             }
             if (sandbaseFreeDailyLimit > 0) {
-                parts.push(`free ${sandbaseFreeDailyLimit}/д`);
-                parts.push(`сброс ${formatUntil(resetAt, now)} (${utcDateTimeLabel(resetAt)})`);
-                help += `\nБесплатные модели: до ${sandbaseFreeDailyLimit} запросов в день (уровень Bronze по умолчанию; счётчик не отдаётся API)`;
-                help += `\nБесплатные data API: до ${sandbaseFreeDataDailyLimit} вызовов в день`;
-                help += `\nСброс: ${utcDateTimeLabel(resetAt)} (через ${formatUntil(resetAt, now)})`;
+                parts.push(`free ${sandbaseFreeDailyLimit}/day`);
+                parts.push(`reset ${formatUntil(resetAt, now)} (${utcDateTimeLabel(resetAt)})`);
+                help += `\nFree models: up to ${sandbaseFreeDailyLimit} requests/day (Bronze default level; usage counter is not exposed by the API)`;
+                help += `\nFree data API: up to ${sandbaseFreeDataDailyLimit} calls/day`;
+                help += `\nReset: ${utcDateTimeLabel(resetAt)} (in ${formatUntil(resetAt, now)})`;
             }
-            if (sbState.updatedAt > 0) help += `\nОбновлено: ${timeLabel(sbState.updatedAt)}`;
-            if (sbState.status === "error") help += `\nОшибка обновления: ${sbState.error}`;
+            if (sbState.updatedAt > 0) help += `\nUpdated: ${timeLabel(sbState.updatedAt)}`;
+            if (sbState.status === "error") help += `\nRefresh error: ${sbState.error}`;
             const negative = Number(sbState.balance) < 0;
             const color = sbState.status === "error" || negative ? "status-warning" : "text-base";
             return { text: parts.join(" · "), color, help };
         }
         if (sbState.status === "loading") {
-            return { text: "…", color: "text-base", help: "Загрузка баланса SandBase" };
+            return { text: "…", color: "text-base", help: "Loading SandBase balance" };
         }
         return {
             text: "—",
             color: "status-danger",
-            help: sbState.error ? `Ошибка: ${sbState.error}` : "Баланс SandBase недоступен",
+            help: sbState.error ? `Error: ${sbState.error}` : "SandBase balance unavailable",
         };
     }
 
     function freeOnlyParts(label, model, optionName, apiKey) {
         if (!apiKey) {
             return {
-                text: "нет API-ключа",
+                text: "no API key",
                 color: "text-weaker",
-                help: `Добавьте options.${optionName} в opencode.json для плагина opencode-balance`,
+                help: `Add options.${optionName} to opencode.json for the opencode-balance plugin`,
             };
         }
         const providerId = model && model.providerId ? model.providerId : "";
@@ -1726,13 +1726,13 @@ module.exports = plugin.defineWindow((ctx) => {
         });
         if (!free) {
             return {
-                text: "нет данных",
+                text: "no data",
                 color: "text-weaker",
-                help: `${label}: баланс и лимиты этого провайдера не отслеживаются`,
+                help: `${label}: balance and limits for this provider are not tracked`,
             };
         }
-        let help = `${label}: бесплатная модель`;
-        help += "\nБаланс и лимиты провайдера через API не отслеживаются";
+        let help = `${label}: free model`;
+        help += "\nProvider balance and limits are not tracked through this API";
         return { text: "free", color: "text-base", help };
     }
 
@@ -1741,33 +1741,33 @@ module.exports = plugin.defineWindow((ctx) => {
         if (!hasData) {
             if (ocState.status === "signed-out") {
                 return {
-                    text: "не выполнен вход",
+                    text: "signed out",
                     color: "text-weaker",
-                    help: "OpenCode Console не подключён (signed out)",
+                    help: "OpenCode Console is not connected (signed out)",
                 };
             }
             if (ocState.status === "error") {
                 return {
                     text: "—",
                     color: "status-danger",
-                    help: ocState.error ? `Ошибка: ${ocState.error}` : "Нет данных о лимитах",
+                    help: ocState.error ? `Error: ${ocState.error}` : "No usage data",
                 };
             }
-            return { text: "…", color: "text-base", help: "Загрузка лимитов OpenCode" };
+            return { text: "…", color: "text-base", help: "Loading OpenCode limits" };
         }
 
         const now = System.Now();
         const windows = [];
         if (ocState.go) {
-            windows.push({ key: "rolling", title: "5ч", m: ocState.go.rolling });
-            windows.push({ key: "weekly", title: "нед", m: ocState.go.weekly });
-            windows.push({ key: "monthly", title: "мес", m: ocState.go.monthly });
+            windows.push({ key: "rolling", title: "5h", m: ocState.go.rolling });
+            windows.push({ key: "weekly", title: "wk", m: ocState.go.weekly });
+            windows.push({ key: "monthly", title: "mo", m: ocState.go.monthly });
         }
 
         const parts = windows.map((w) => `${w.title} ${percentLabel(w.m.percent)}`);
         if (ocState.budgets.length > 0) {
             for (const b of ocState.budgets) {
-                parts.push(`бюджет ${formatMoney(b.spent, "USD")}/${formatMoney(b.limit, "USD")}`);
+                parts.push(`budget ${formatMoney(b.spent, "USD")}/${formatMoney(b.limit, "USD")}`);
             }
         }
 
@@ -1781,7 +1781,7 @@ module.exports = plugin.defineWindow((ctx) => {
             resetAt = Math.min(...windows.map((w) => w.m.resetsAt));
         }
         if (resetAt != null) {
-            parts.push(`сброс ${formatUntil(resetAt, now)} (${dateTimeLabel(resetAt)})`);
+            parts.push(`reset ${formatUntil(resetAt, now)} (${dateTimeLabel(resetAt)})`);
         }
 
         let help = "OpenCode Go";
@@ -1790,17 +1790,17 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         for (const w of windows) {
             help += `\n${w.title}: ${percentLabel(w.m.percent)}${
-                w.m.limited ? " — лимит исчерпан" : ""
-            } · сброс ${dateTimeLabel(w.m.resetsAt)} (через ${formatUntil(w.m.resetsAt, now)})`;
+                w.m.limited ? " — limit reached" : ""
+            } · reset ${dateTimeLabel(w.m.resetsAt)} (in ${formatUntil(w.m.resetsAt, now)})`;
         }
         for (const b of ocState.budgets) {
-            help += `\nБюджет: ${formatMoney(b.spent, "USD")} из ${formatMoney(b.limit, "USD")} · сброс ${dateTimeLabel(b.resetsAt)} (через ${formatUntil(b.resetsAt, now)})`;
+            help += `\nBudget: ${formatMoney(b.spent, "USD")} of ${formatMoney(b.limit, "USD")} · reset ${dateTimeLabel(b.resetsAt)} (in ${formatUntil(b.resetsAt, now)})`;
         }
         if (ocState.updatedAt > 0) {
-            help += `\nОбновлено: ${timeLabel(ocState.updatedAt)}`;
+            help += `\nUpdated: ${timeLabel(ocState.updatedAt)}`;
         }
         if (ocState.status === "error") {
-            help += `\nОшибка обновления: ${ocState.error}`;
+            help += `\nRefresh error: ${ocState.error}`;
         }
 
         const color =
@@ -1819,12 +1819,7 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         const id = String(entry.modelId || "").toLowerCase();
         const name = String(entry.name || "").toLowerCase();
-        return (
-            id.includes(":free") ||
-            name.includes("(free") ||
-            name.includes(" free") ||
-            name.includes("бесплат")
-        );
+        return id.includes(":free") || name.includes("(free") || name.includes(" free");
     }
 
     function copilotLimited() {
@@ -2037,7 +2032,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     ctx.AddCommand({
         id: "refresh",
-        title: "DeepSeek: обновить баланс",
+        title: "DeepSeek: refresh balance",
         run: () => {
             if (activeNow() !== "deepseek") return;
             lastFetchAt = System.Now();
@@ -2047,7 +2042,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     ctx.AddCommand({
         id: "refresh-deploy",
-        title: "Deploy: обновить баланс",
+        title: "Deploy: refresh balance",
         run: () => {
             if (activeNow() !== "deploy") return;
             lastFetchAt = System.Now();
@@ -2057,7 +2052,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     ctx.AddCommand({
         id: "refresh-opencode",
-        title: "OpenCode: обновить лимиты",
+        title: "OpenCode: refresh limits",
         run: () => {
             if (activeNow() !== "opencode") return;
             lastFetchAt = System.Now();
@@ -2067,7 +2062,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     ctx.AddCommand({
         id: "refresh-openrouter",
-        title: "OpenRouter: обновить баланс",
+        title: "OpenRouter: refresh balance",
         run: () => {
             if (activeNow() !== "openrouter") return;
             lastFetchAt = System.Now();
@@ -2077,7 +2072,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     ctx.AddCommand({
         id: "refresh-agnes",
-        title: "Agnes AI: обновить баланс",
+        title: "Agnes AI: refresh balance",
         run: () => {
             if (activeNow() !== "agnes") return;
             lastFetchAt = System.Now();
@@ -2087,7 +2082,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     ctx.AddCommand({
         id: "refresh-groq",
-        title: "Groq: обновить лимиты",
+        title: "Groq: refresh limits",
         run: () => {
             if (activeNow() !== "groq") return;
             lastFetchAt = System.Now();
@@ -2097,7 +2092,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     ctx.AddCommand({
         id: "refresh-copilot",
-        title: "GitHub Copilot: обновить лимиты",
+        title: "GitHub Copilot: refresh limits",
         run: () => {
             if (activeNow() !== "copilot") return;
             lastFetchAt = System.Now();
@@ -2107,7 +2102,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     ctx.AddCommand({
         id: "refresh-sandbase",
-        title: "SandBase: обновить баланс",
+        title: "SandBase: refresh balance",
         run: () => {
             if (activeNow() !== "sandbase") return;
             lastFetchAt = System.Now();
@@ -2117,7 +2112,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     ctx.AddCommand({
         id: "refresh-google",
-        title: "Gemini: проверить доступ",
+        title: "Gemini: check access",
         run: () => {
             if (activeNow() !== "google") return;
             lastFetchAt = System.Now();
