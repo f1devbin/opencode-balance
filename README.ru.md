@@ -24,15 +24,15 @@
 | [**Deploy**](https://portal.deploy.com/) (`deploy`) | Баланс кредитов в USD (например `$59.68`) | `GET https://ajax-portal.deploy.com/api/organization/<orgId>/balance` с cookie `hive-portal-production` |
 | [**OpenRouter**](https://openrouter.ai/) (`openrouter`) | Баланс кредитов в USD (например `-$0.14`), дневная квота бесплатных моделей (например `free 50/50`) и время сброса; кредиты и расход в подсказке | `GET https://openrouter.ai/api/v1/credits` и `GET https://openrouter.ai/api/v1/key` по API-ключу OpenRouter |
 | [**Agnes AI**](https://platform.agnes-ai.com/) (`agnes`) | Баланс аккаунта в USD (например `$0.00`), пометка о бесплатных моделях; пополнение и бонусы в подсказке | `GET https://platform-backend.agnes-ai.com/api/user/balance` с токеном сессии платформы (`Authorization: Bearer ...`) |
-| [**Google Gemini**](https://ai.google.dev/) (`google`, `gemini`) | Пометка `free tier` и примечание о ежедневном сбросе квот (`00:00 PT`); фактический баланс/квоты по API-ключу недоступны и показаны в AI Studio | Без сетевого запроса; `options.googleApiKey` только включает строку |
+| [**Google Gemini**](https://ai.google.dev/) (`google`, `gemini`) | `free tier` и примечание о сбросе, если ключ/регион работают; иначе строка с ошибкой и красные значки моделей. Баланс/квоты — в AI Studio | `GET https://generativelanguage.googleapis.com/v1beta/models` с `x-goog-api-key` для проверки ключа и региона |
 | [**Groq**](https://groq.com/) (`groq`) | Лимиты запросов и токенов (остаток и сброс) из заголовков `x-ratelimit-*`, если они пришли; иначе `free tier` | `GET https://api.groq.com/openai/v1/models` по API-ключу Groq |
-| [**GitHub Copilot**](https://github.com/features/copilot) (`github-copilot`, `copilot`) | Остаток/лимит квот чата, автодополнения и premium (например `chat 200/200 · comp 2000/2000`), месячный сброс | `GET https://api.github.com/copilot_internal/user` с OAuth-токеном GitHub Copilot |
-| [**SandBase**](https://www.sandbase.ai/) (`sandbase`) | Баланс в USD (например `-$0.01`), бонусы/кэш, дневной лимит бесплатных моделей (`free 200/д`) и сброс в 00:00 UTC | `GET https://api.sandbase.ai/v1/account/balance` по API-ключу SandBase |
-| [**Z.AI / OrcaRouter / cheapLLM**](https://z.ai/) (`zai`, `orcarouter`, `cheapllm`) | `free` для включённых бесплатных моделей; для платных показывается `нет данных`, т.к. баланс/лимиты этих провайдеров не отслеживаются | Без сетевого запроса; признак бесплатности берётся из каталога OpenCode (`Models.Get`) |
+| [**GitHub Copilot**](https://github.com/features/copilot) (`github-copilot`, `copilot`) | Остаток/лимит квот чата, автодополнения и premium (например `chat 200/200 · comp 2000/2000`), месячный сброс и проверка доступа к API моделей (`нет доступа`, если `/models` отклонён) | `GET https://api.github.com/copilot_internal/user` и `GET <endpoints.api>/models` с OAuth-токеном GitHub Copilot |
+| [**SandBase**](https://www.sandbase.ai/) (`sandbase`) | Баланс в USD (например `-$0.01`), бонусы/кэш, дневной лимит бесплатных моделей (`free 200/д`) и сброс в 00:00 UTC; доступность платных и бесплатных моделей следует балансу | `GET https://api.sandbase.ai/v1/account/balance` по API-ключу SandBase |
+| [**Z.AI / OrcaRouter / cheapLLM**](https://z.ai/) (`zai`, `orcarouter`, `cheapllm`) | Нужен `zaiApiKey`, `orcarouterApiKey` или `cheapllmApiKey`; без ключа строка показывает `нет API-ключа`, а модели красные. С ключом бесплатные модели показывают `free` | Без сетевого запроса; признак бесплатности берётся из каталога OpenCode (`Models.Get`) |
 | [**OpenCode / OpenCode Go**](https://opencode.ai/console) (`opencode`, `opencode-go`) | Процент использования лимитов 5ч / неделя / месяц, признак исчерпания, фактическое время сброса для исчерпанных окон, бюджеты Console (если есть) | Локальный сервер OpenCode: `GET /api/experimental/usage/limits` |
 
 - Строка **скрыта**, если выбран другой провайдер или бесплатная модель DeepSeek. Статусы провайдеров при этом всё равно обновляются в фоне при запуске и открытии списка моделей, чтобы помечать строки моделей.
-- В списке моделей строки получают значок **`🟢`**, если лимит не исчерпан, и **`🔴`** (`critical: true`), если лимит исчерпан или настроенный провайдер недоступен. Например, модели OpenCode Go краснеют при исчерпании любого окна (5ч/неделя/месяц); бесплатные модели OpenRouter следуют `free_model_daily_requests`, платные — балансу; GitHub Copilot — квотам чата/автодополнения; бесплатные модели SandBase — дневному лимиту, платные — балансу; бесплатные модели Z.AI, OrcaRouter и cheapLLM показываются зелёными, а в строке — `free`.
+- В списке моделей строки получают значок **`🟢`**, если лимит не исчерпан, и **`🔴`** (`critical: true`), если лимит исчерпан или настроенный провайдер недоступен. Например, модели OpenCode Go краснеют при исчерпании любого окна (5ч/неделя/месяц); бесплатные модели OpenRouter следуют `free_model_daily_requests`, платные — балансу; GitHub Copilot — квотам и проверке доступа к API моделей; SandBase — балансу для платных и бесплатных моделей; Google Gemini — проверке ключа/региона; Z.AI, OrcaRouter и cheapLLM требуют необязательные ключи и без них красные.
 - При возврате на провайдера данные обновляются сразу; дальше — раз в 60 секунд по умолчанию.
 - Время сброса в строке показывается как обратный отсчёт и дата/время в скобках, например `сброс 20д 5ч (21.01 10:41)`; для сбросов в UTC (OpenRouter/SandBase/Copilot) в скобках указан `UTC`, а индивидуальные сбросы каждого окна перечислены в подсказке.
 - При наведении — подсказка с полной расшифровкой и временем обновления.
@@ -93,7 +93,12 @@
 | `agnesToken` | — | Токен сессии платформы Agnes AI из `localStorage.token` в браузере (или строка `Bearer ...`); без него строка показывает «нет токена» |
 | `agnesEndpoint` | `https://platform-backend.agnes-ai.com/api/user/balance` | Эндпоинт баланса Agnes AI |
 | `agnesRefreshSeconds` | = `refreshSeconds` | Период обновления Agnes AI, не менее 15 с |
-| `googleApiKey` | — | API-ключ Gemini; включает строку Google Gemini. Сетевые запросы не делаются, т.к. Google не отдаёт баланс/квоты по API-ключу |
+| `googleApiKey` | — | API-ключ Gemini; включает строку Google Gemini и проверку ключа/региона. Баланс/квоты по API-ключу Google не отдаёт |
+| `googleEndpoint` | `https://generativelanguage.googleapis.com/v1beta/models` | Эндпоинт Gemini для проверки доступности ключа и региона |
+| `googleRefreshSeconds` | = `refreshSeconds` | Период проверки доступа Gemini, не менее 15 с |
+| `zaiApiKey` | — | Необязательный API-ключ Z.AI; без него модели Z.AI считаются недоступными |
+| `orcarouterApiKey` | — | Необязательный API-ключ OrcaRouter; без него модели OrcaRouter считаются недоступными |
+| `cheapllmApiKey` | — | Необязательный API-ключ cheapLLM; без него модели cheapLLM считаются недоступными |
 | `groqApiKey` | — | API-ключ Groq; без него строка показывает «нет API-ключа» |
 | `groqEndpoint` | `https://api.groq.com/openai/v1/models` | Эндпоинт Groq для проверки ключа и заголовков `x-ratelimit-*` |
 | `groqRefreshSeconds` | = `refreshSeconds` | Период обновления лимитов Groq, не менее 15 с |
@@ -137,7 +142,7 @@
 
 ### Google Gemini
 
-Укажите API-ключ Gemini в `options.googleApiKey`. Google не отдаёт баланс и расход квот по API-ключу, поэтому плагин показывает напоминание `free tier · сброс 00:00 PT` и ссылку на AI Studio в подсказке; фактические лимиты и расход — на странице [AI Studio rate limits](https://aistudio.google.com/rate-limit). Дневные квоты сбрасываются в 00:00 по тихоокеанскому времени.
+Укажите API-ключ Gemini в `options.googleApiKey`. Плагин запрашивает `GET https://generativelanguage.googleapis.com/v1beta/models` с `x-goog-api-key` для проверки ключа и региона. Если Google отклоняет запрос (например `User location is not supported`), строка показывает ошибку, а модели Gemini красные. При успехе строка показывает `free tier · сброс 00:00 PT` и ссылку на AI Studio; фактические лимиты и расход — на странице [AI Studio rate limits](https://aistudio.google.com/rate-limit). Дневные квоты сбрасываются в 00:00 по тихоокеанскому времени.
 
 ### Groq
 
@@ -145,11 +150,11 @@
 
 ### GitHub Copilot
 
-Укажите OAuth-токен GitHub Copilot (или строку `Bearer ...`) в `options.githubCopilotToken`. Плагин запрашивает `GET https://api.github.com/copilot_internal/user` и показывает `quota_snapshots`: остаток и лимит чата и автодополнения (например `chat 200/200 · comp 2000/2000`), опционально premium, и дату месячного сброса (`quota_reset_date_utc`). Безлимитные квоты показываются как `∞`; исчерпанная квота подсвечивается предупреждением.
+Укажите OAuth-токен GitHub Copilot (или строку `Bearer ...`) в `options.githubCopilotToken`. Плагин запрашивает `GET https://api.github.com/copilot_internal/user` и показывает `quota_snapshots`: остаток и лимит чата и автодополнения (например `chat 200/200 · comp 2000/2000`), опционально premium, и дату месячного сброса (`quota_reset_date_utc`). Дополнительно проверяется `GET <endpoints.api>/models`; если доступ к моделям отклонён (например `HTTP 403 forbidden: access denied`), строка показывает `нет доступа`, а модели Copilot красные. Безлимитные квоты показываются как `∞`; исчерпанная квота подсвечивается предупреждением.
 
 ### SandBase
 
-Укажите API-ключ SandBase в `options.sandbaseApiKey`. Плагин запрашивает `GET https://api.sandbase.ai/v1/account/balance` и показывает баланс организации (`balance`, а также бонусы/кэш/кредитный лимит в подсказке). Дополнительно показывается документированный дневной лимит бесплатных моделей (по умолчанию `200` запросов/день для уровня Bronze, настраивается через `options.sandbaseFreeDailyLimit`), 100 бесплатных вызовов подходящих data API в день в подсказке и сброс в 00:00 UTC. Счётчик израсходованных бесплатных запросов SandBase через этот эндпоинт не отдаёт, поэтому показываются только лимит и время сброса.
+Укажите API-ключ SandBase в `options.sandbaseApiKey`. Плагин запрашивает `GET https://api.sandbase.ai/v1/account/balance` и показывает баланс организации (`balance`, а также бонусы/кэш/кредитный лимит в подсказке). Дополнительно показывается документированный дневной лимит бесплатных моделей (по умолчанию `200` запросов/день для уровня Bronze, настраивается через `options.sandbaseFreeDailyLimit`), 100 бесплатных вызовов подходящих data API в день в подсказке и сброс в 00:00 UTC. Счётчик израсходованных бесплатных запросов SandBase через этот эндпоинт не отдаёт, поэтому показываются только лимит и время сброса. На практике при отрицательном балансе SandBase отклоняет даже `:free`-модели с `insufficient credit`, поэтому значки моделей SandBase следуют балансу для всех моделей.
 
 ### OpenCode / OpenCode Go
 
@@ -176,6 +181,7 @@
 - **Groq: обновить лимиты**
 - **GitHub Copilot: обновить лимиты**
 - **SandBase: обновить баланс**
+- **Gemini: проверить доступ**
 
 ## Безопасность
 

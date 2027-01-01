@@ -24,17 +24,17 @@ The balance row updates only while its provider is selected: **DeepSeek** (API b
 | [**Deploy**](https://portal.deploy.com/) (`deploy`) | Credit balance in USD (e.g. `$59.68`) | `GET https://ajax-portal.deploy.com/api/organization/<orgId>/balance` with the `hive-portal-production` portal cookie |
 | [**OpenRouter**](https://openrouter.ai/) (`openrouter`) | Credit balance in USD (e.g. `-$0.14`), free-model daily quota (e.g. `free 50/50`) and reset time; credits and usage in the tooltip | `GET https://openrouter.ai/api/v1/credits` and `GET https://openrouter.ai/api/v1/key` with your OpenRouter API key |
 | [**Agnes AI**](https://platform.agnes-ai.com/) (`agnes`) | Account balance in USD (e.g. `$0.00`), free models note; top-up and bonus parts in the tooltip | `GET https://platform-backend.agnes-ai.com/api/user/balance` with the platform session token (`Authorization: Bearer ...`) |
-| [**Google Gemini**](https://ai.google.dev/) (`google`, `gemini`) | `free tier` indicator and daily quota reset note (`00:00 PT`); actual balance/quotas are not exposed via API key and are shown in AI Studio | No network request; `options.googleApiKey` only enables the row |
+| [**Google Gemini**](https://ai.google.dev/) (`google`, `gemini`) | `free tier` and reset note when the key/region is usable; otherwise an error row and red model badges. Actual balance/quotas are shown in AI Studio | `GET https://generativelanguage.googleapis.com/v1beta/models` with `x-goog-api-key` to verify key and region |
 | [**Groq**](https://groq.com/) (`groq`) | Free-tier/key request and token rate limits with reset time when returned in `x-ratelimit-*` headers; `free tier` otherwise | `GET https://api.groq.com/openai/v1/models` with your Groq API key |
-| [**GitHub Copilot**](https://github.com/features/copilot) (`github-copilot`, `copilot`) | Chat, completions and premium quota remaining/entitlement (e.g. `chat 200/200 · comp 2000/2000`) and monthly reset time | `GET https://api.github.com/copilot_internal/user` with your GitHub Copilot OAuth token |
-| [**SandBase**](https://www.sandbase.ai/) (`sandbase`) | Balance in USD (e.g. `-$0.01`), bonus/cash breakdown, free-model daily allowance (`free 200/д`) and UTC reset time | `GET https://api.sandbase.ai/v1/account/balance` with your SandBase API key |
-| [**Z.AI / OrcaRouter / cheapLLM**](https://z.ai/) (`zai`, `orcarouter`, `cheapllm`) | `free` for enabled free models; non-free models show `нет данных` because these providers' balance/limits are not tracked | No API request; free status comes from the OpenCode catalog (`Models.Get`) |
+| [**GitHub Copilot**](https://github.com/features/copilot) (`github-copilot`, `copilot`) | Chat, completions and premium quota remaining/entitlement (e.g. `chat 200/200 · comp 2000/2000`), monthly reset time, and model API access check (`нет доступа` when `/models` is rejected) | `GET https://api.github.com/copilot_internal/user` and `GET <endpoints.api>/models` with your GitHub Copilot OAuth token |
+| [**SandBase**](https://www.sandbase.ai/) (`sandbase`) | Balance in USD (e.g. `-$0.01`), bonus/cash breakdown, free-model daily allowance (`free 200/д`) and UTC reset time; paid and free-model availability follows the balance | `GET https://api.sandbase.ai/v1/account/balance` with your SandBase API key |
+| [**Z.AI / OrcaRouter / cheapLLM**](https://z.ai/) (`zai`, `orcarouter`, `cheapllm`) | Requires `zaiApiKey`, `orcarouterApiKey` or `cheapllmApiKey`; without a key the row shows `нет API-ключа` and models are red. With a key, free models show `free` | No API request; free status comes from the OpenCode catalog (`Models.Get`) |
 | [**OpenCode / OpenCode Go**](https://opencode.ai/console) (`opencode`, `opencode-go`) | Used percent of the 5-hour rolling, weekly and monthly limits, limit-reached state, effective reset time for exhausted windows, and Console budgets (if any) | Local OpenCode server: `GET /api/experimental/usage/limits` |
 
 Details:
 
 - The row is **hidden** when the selected provider is not one of the above (or when a free DeepSeek model is selected). Provider statuses are still refreshed in the background at startup and when the model picker opens so model rows can be marked.
-- Model picker rows get a **`🟢`** badge when the limit is not exhausted and a **`🔴`** badge (with `critical: true`) when the limit is exhausted or the configured provider is unavailable. For example, OpenCode Go models become red when any rolling/weekly/monthly window is limited; OpenRouter free models follow `free_model_daily_requests` while paid models follow the credit balance; GitHub Copilot follows chat/completions quotas; SandBase free models follow the free daily allowance while paid models follow the balance; free models of Z.AI, OrcaRouter and cheapLLM are green and show `free` in the row.
+- Model picker rows get a **`🟢`** badge when the limit is not exhausted and a **`🔴`** badge (with `critical: true`) when the limit is exhausted or the configured provider is unavailable. For example, OpenCode Go models become red when any rolling/weekly/monthly window is limited; OpenRouter free models follow `free_model_daily_requests` while paid models follow the credit balance; GitHub Copilot follows quotas plus the model API access check; SandBase follows the balance for both paid and free models; Google Gemini follows the key/region check; Z.AI, OrcaRouter and cheapLLM require their optional keys and are red without them.
 - Switching back to a provider refreshes its data immediately; while selected, data is refreshed every 60 seconds by default.
 - Reset time in the row is shown as a countdown plus the date and time in parentheses, e.g. `сброс 20д 5ч (21.01 10:41)`; OpenRouter/SandBase/Copilot UTC resets show `UTC` in the parentheses, and each window's individual reset is also listed in the tooltip.
 - Hover the row for a tooltip with the full breakdown and update time.
@@ -98,7 +98,12 @@ All options live under the plugin `options` object:
 | `agnesToken` | — | Agnes AI platform session token from browser `localStorage.token` (or the full `Bearer ...` string). When empty, the Agnes AI row shows "нет токена". |
 | `agnesEndpoint` | `https://platform-backend.agnes-ai.com/api/user/balance` | Agnes AI balance endpoint. |
 | `agnesRefreshSeconds` | `refreshSeconds` | Refresh period for the Agnes AI balance, minimum 15 s. |
-| `googleApiKey` | — | Gemini API key; enables the Google Gemini free-tier row. No balance/quota request is made because Google does not expose them via API key. |
+| `googleApiKey` | — | Gemini API key; enables the Google Gemini row and key/region check. Balance/quota are not exposed via API key. |
+| `googleEndpoint` | `https://generativelanguage.googleapis.com/v1beta/models` | Gemini endpoint used to verify key and region availability. |
+| `googleRefreshSeconds` | `refreshSeconds` | Refresh period for the Gemini access check, minimum 15 s. |
+| `zaiApiKey` | — | Optional Z.AI API key; required for Z.AI models to be considered available. |
+| `orcarouterApiKey` | — | Optional OrcaRouter API key; required for OrcaRouter models to be considered available. |
+| `cheapllmApiKey` | — | Optional cheapLLM API key; required for cheapLLM models to be considered available. |
 | `groqApiKey` | — | Groq API key. When empty, the Groq row shows "нет API-ключа". |
 | `groqEndpoint` | `https://api.groq.com/openai/v1/models` | Groq endpoint used for key validation and `x-ratelimit-*` headers. |
 | `groqRefreshSeconds` | `refreshSeconds` | Refresh period for Groq limits, minimum 15 s. |
@@ -142,7 +147,7 @@ The endpoint returns amounts in minor units (`total_minor`, `topup_balance_minor
 
 ### Google Gemini
 
-Put your Gemini API key into `options.googleApiKey`. Google does not expose account balance or quota usage through an API key, so the plugin shows `free tier · сброс 00:00 PT` as a reminder and links to AI Studio in the tooltip; actual free-tier limits and spend are shown at [AI Studio rate limits](https://aistudio.google.com/rate-limit). Daily quotas reset at 00:00 Pacific Time.
+Put your Gemini API key into `options.googleApiKey`. The plugin calls `GET https://generativelanguage.googleapis.com/v1beta/models` with `x-goog-api-key` to verify that the key and region are usable. If Google rejects the request (for example `User location is not supported`), the row shows an error and Gemini models are red. On success the row shows `free tier · сброс 00:00 PT` and links to AI Studio; actual free-tier limits and spend are shown at [AI Studio rate limits](https://aistudio.google.com/rate-limit). Daily quotas reset at 00:00 Pacific Time.
 
 ### Groq
 
@@ -150,11 +155,11 @@ Put your Groq API key into `options.groqApiKey`. Groq has no public balance endp
 
 ### GitHub Copilot
 
-Put your GitHub Copilot OAuth access token (or full `Bearer ...` string) into `options.githubCopilotToken`. The plugin calls `GET https://api.github.com/copilot_internal/user` and shows the `quota_snapshots`: chat and completions remaining/entitlement (e.g. `chat 200/200 · comp 2000/2000`), optional premium interactions, and the monthly reset date (`quota_reset_date_utc`). Unlimited quotas are shown as `∞`; a reached quota is highlighted as a warning.
+Put your GitHub Copilot OAuth access token (or full `Bearer ...` string) into `options.githubCopilotToken`. The plugin calls `GET https://api.github.com/copilot_internal/user` and shows the `quota_snapshots`: chat and completions remaining/entitlement (e.g. `chat 200/200 · comp 2000/2000`), optional premium interactions, and the monthly reset date (`quota_reset_date_utc`). It also checks `GET <endpoints.api>/models`; if model access is rejected (for example `HTTP 403 forbidden: access denied`), the row shows `нет доступа` and Copilot models are red. Unlimited quotas are shown as `∞`; a reached quota is highlighted as a warning.
 
 ### SandBase
 
-Put your SandBase API key into `options.sandbaseApiKey`. The plugin calls `GET https://api.sandbase.ai/v1/account/balance` and shows the organization balance (`balance`, plus bonus/cash/credit limit in the tooltip). It also shows the documented free-model daily allowance (default `200` requests/day for the Bronze level, configurable with `options.sandbaseFreeDailyLimit`), the 100 free eligible data-API calls per day in the tooltip, and the reset at 00:00 UTC. SandBase does not expose today's free-quota usage counter through this endpoint, so only the limit and reset time are shown.
+Put your SandBase API key into `options.sandbaseApiKey`. The plugin calls `GET https://api.sandbase.ai/v1/account/balance` and shows the organization balance (`balance`, plus bonus/cash/credit limit in the tooltip). It also shows the documented free-model daily allowance (default `200` requests/day for the Bronze level, configurable with `options.sandbaseFreeDailyLimit`), the 100 free eligible data-API calls per day in the tooltip, and the reset at 00:00 UTC. SandBase does not expose today's free-quota usage counter through this endpoint, so only the limit and reset time are shown. In practice, when the balance is negative SandBase rejects even `:free` models with `insufficient credit`, so model badges follow the balance for all SandBase models.
 
 ### OpenCode / OpenCode Go
 
@@ -181,6 +186,7 @@ Available in the command palette while the matching provider is selected:
 - **Groq: обновить лимиты** — refresh Groq rate limits immediately
 - **GitHub Copilot: обновить лимиты** — refresh Copilot quotas immediately
 - **SandBase: обновить баланс** — refresh SandBase balance immediately
+- **Gemini: проверить доступ** — re-check Gemini API key/region access immediately
 
 (UI labels are currently in Russian; pull requests with localization are welcome.)
 

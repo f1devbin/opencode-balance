@@ -305,8 +305,17 @@ module.exports = plugin.defineWindow((ctx) => {
         Number(options.agnesRefreshSeconds) || refreshSeconds
     );
 
-    // Google Gemini options (no balance/quota endpoint is available with an API key).
+    // Google Gemini options (no balance/quota endpoint is available with an API key,
+    // but the models endpoint verifies that the key and region are usable).
     const googleApiKey = typeof options.googleApiKey === "string" ? options.googleApiKey.trim() : "";
+    const googleEndpoint =
+        typeof options.googleEndpoint === "string" && options.googleEndpoint.trim()
+            ? options.googleEndpoint.trim()
+            : "https://generativelanguage.googleapis.com/v1beta/models";
+    const googleRefreshSeconds = Math.max(
+        15,
+        Number(options.googleRefreshSeconds) || refreshSeconds
+    );
 
     // Groq options.
     const groqApiKey = typeof options.groqApiKey === "string" ? options.groqApiKey.trim() : "";
@@ -347,6 +356,13 @@ module.exports = plugin.defineWindow((ctx) => {
             : 200
     );
     const sandbaseFreeDataDailyLimit = 100;
+
+    // Optional keys for free-only providers (without them OpenCode requests fail auth).
+    const zaiApiKey = typeof options.zaiApiKey === "string" ? options.zaiApiKey.trim() : "";
+    const orcarouterApiKey =
+        typeof options.orcarouterApiKey === "string" ? options.orcarouterApiKey.trim() : "";
+    const cheapllmApiKey =
+        typeof options.cheapllmApiKey === "string" ? options.cheapllmApiKey.trim() : "";
 
     // The Deploy portal rotates its session cookie on every response. The Store keeps
     // the freshest cookie across app restarts; a changed options.deployCookie wins.
@@ -407,7 +423,8 @@ module.exports = plugin.defineWindow((ctx) => {
         error: "",
     };
     let gmState = {
-        status: googleApiKey ? "ready" : "no-key",
+        status: googleApiKey ? "loading" : "no-key",
+        models: 0,
         updatedAt: 0,
         error: "",
     };
@@ -426,6 +443,8 @@ module.exports = plugin.defineWindow((ctx) => {
         sku: "",
         quotas: [],
         resetAt: 0,
+        accessOk: true,
+        accessError: "",
         updatedAt: 0,
         error: "",
     };
@@ -843,6 +862,61 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     }
 
+    async function fetchGemini() {
+        if (!googleApiKey) return;
+        try {
+            const res = await Http.FetchAsync({
+                url: googleEndpoint,
+                method: "GET",
+                headers: {
+                    "x-goog-api-key": googleApiKey,
+                    Accept: "application/json",
+                },
+                timeout: 15,
+            });
+            if (stopped) return;
+
+            let data = res.json;
+            if (!data && typeof res.text === "string" && res.text.length > 0) {
+                try {
+                    data = JSON.parse(res.text);
+                } catch (_) {}
+            }
+
+            if (!res.ok) {
+                let reason = res.error ? String(res.error) : `HTTP ${res.status}`;
+                if (data && data.error && data.error.message) {
+                    reason += `: ${data.error.message}`;
+                }
+                setGmState({
+                    status: "error",
+                    models: gmState.models,
+                    updatedAt: gmState.updatedAt,
+                    error: reason,
+                });
+                return;
+            }
+
+            const models = data && Array.isArray(data.models) ? data.models.length : 0;
+            setGmState({
+                status: "ready",
+                models,
+                updatedAt: System.Now(),
+                error: "",
+            });
+        } catch (err) {
+            if (stopped) return;
+            const reason = err && err.message ? String(err.message) : "request failed";
+            Console.Warn("opencode-balance: gemini:", reason);
+            setGmState({
+                status: "error",
+                models: gmState.models,
+                updatedAt: gmState.updatedAt,
+                error: reason,
+            });
+        }
+    }
+
     async function fetchGroq() {
         if (!groqApiKey) return;
         try {
@@ -918,17 +992,18 @@ module.exports = plugin.defineWindow((ctx) => {
 
     async function fetchCopilot() {
         if (!githubCopilotToken) return;
+        const headers = {
+            Authorization: "Bearer " + githubCopilotToken,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2025-04-01",
+            "User-Agent": "opencode-balance",
+            "Editor-Version": "vscode/1.99.0",
+        };
         try {
             const res = await Http.FetchAsync({
                 url: githubCopilotEndpoint,
                 method: "GET",
-                headers: {
-                    Authorization: "Bearer " + githubCopilotToken,
-                    Accept: "application/vnd.github+json",
-                    "X-GitHub-Api-Version": "2025-04-01",
-                    "User-Agent": "opencode-balance",
-                    "Editor-Version": "vscode/1.99.0",
-                },
+                headers,
                 timeout: 15,
             });
             if (stopped) return;
@@ -941,6 +1016,8 @@ module.exports = plugin.defineWindow((ctx) => {
                     sku: cpState.sku,
                     quotas: cpState.quotas,
                     resetAt: cpState.resetAt,
+                    accessOk: cpState.accessOk,
+                    accessError: cpState.accessError,
                     updatedAt: cpState.updatedAt,
                     error: reason,
                 });
@@ -958,6 +1035,8 @@ module.exports = plugin.defineWindow((ctx) => {
                     sku: cpState.sku,
                     quotas: cpState.quotas,
                     resetAt: cpState.resetAt,
+                    accessOk: cpState.accessOk,
+                    accessError: cpState.accessError,
                     updatedAt: cpState.updatedAt,
                     error: "пустой ответ GitHub Copilot",
                 });
@@ -993,12 +1072,42 @@ module.exports = plugin.defineWindow((ctx) => {
                 if (Number.isFinite(parsed)) resetAt = parsed;
             }
 
+            // Quotas can be present even when the Copilot API refuses model calls
+            // (for example HTTP 403 "forbidden: access denied").
+            let accessOk = true;
+            let accessError = "";
+            const apiBase =
+                data.endpoints && typeof data.endpoints.api === "string" && data.endpoints.api.trim()
+                    ? data.endpoints.api.trim().replace(/\/+$/, "")
+                    : "https://api.individual.githubcopilot.com";
+            try {
+                const mres = await Http.FetchAsync({
+                    url: apiBase + "/models",
+                    method: "GET",
+                    headers,
+                    timeout: 15,
+                });
+                if (stopped) return;
+                if (!mres || !mres.ok) {
+                    accessOk = false;
+                    let reason = mres && mres.error ? String(mres.error) : `HTTP ${mres ? mres.status : 0}`;
+                    const body = mres && typeof mres.text === "string" ? mres.text.trim() : "";
+                    if (body && body.length <= 200) reason += `: ${body}`;
+                    accessError = reason;
+                }
+            } catch (err) {
+                accessOk = false;
+                accessError = err && err.message ? String(err.message) : "request failed";
+            }
+
             setCpState({
                 status: "ready",
                 plan: data.copilot_plan ? String(data.copilot_plan) : "",
                 sku: data.access_type_sku ? String(data.access_type_sku) : "",
                 quotas,
                 resetAt,
+                accessOk,
+                accessError,
                 updatedAt: System.Now(),
                 error: "",
             });
@@ -1012,6 +1121,8 @@ module.exports = plugin.defineWindow((ctx) => {
                 sku: cpState.sku,
                 quotas: cpState.quotas,
                 resetAt: cpState.resetAt,
+                accessOk: cpState.accessOk,
+                accessError: cpState.accessError,
                 updatedAt: cpState.updatedAt,
                 error: reason,
             });
@@ -1397,10 +1508,21 @@ module.exports = plugin.defineWindow((ctx) => {
                 help: "Добавьте options.googleApiKey в opencode.json для плагина opencode-balance",
             };
         }
-        let help = "Gemini API: баланс и фактический тариф по API-ключу недоступны";
+        if (gmState.status === "error") {
+            let help = `Gemini API недоступен: ${gmState.error}`;
+            help += "\nБесплатные лимиты и расход смотрите в AI Studio: https://aistudio.google.com/rate-limit";
+            if (gmState.updatedAt > 0) help += `\nОбновлено: ${timeLabel(gmState.updatedAt)}`;
+            return { text: "—", color: "status-danger", help };
+        }
+        if (gmState.status === "loading") {
+            return { text: "…", color: "text-base", help: "Проверка доступа Gemini API" };
+        }
+        let help = "Gemini API: ключ активен, баланс и фактический тариф по API-ключу недоступны";
+        if (gmState.models > 0) help += `\nДоступно моделей: ${gmState.models}`;
         help += "\nБесплатные лимиты и расход смотрите в AI Studio: https://aistudio.google.com/rate-limit";
         help += "\nДневные квоты сбрасываются в 00:00 PT (America/Los_Angeles)";
         help += "\nЕсли в проекте включён биллинг, действует платный тариф";
+        if (gmState.updatedAt > 0) help += `\nОбновлено: ${timeLabel(gmState.updatedAt)}`;
         return { text: "free tier · сброс 00:00 PT", color: "text-base", help };
     }
 
@@ -1492,6 +1614,10 @@ module.exports = plugin.defineWindow((ctx) => {
             let help = "GitHub Copilot";
             if (cpState.plan) help += ` (${cpState.plan}${cpState.sku ? ` · ${cpState.sku}` : ""})`;
             let limited = false;
+            const accessDenied = cpState.accessOk === false;
+            if (accessDenied) {
+                help += `\nДоступ к моделям: ${cpState.accessError || "нет доступа"}`;
+            }
             for (const q of cpState.quotas) {
                 const hasNumbers = q.limit != null || q.remaining != null;
                 if (q.unlimited) {
@@ -1519,6 +1645,9 @@ module.exports = plugin.defineWindow((ctx) => {
             if (parts.length === 0) parts.push("free tier");
             if (cpState.updatedAt > 0) help += `\nОбновлено: ${timeLabel(cpState.updatedAt)}`;
             if (cpState.status === "error") help += `\nОшибка обновления: ${cpState.error}`;
+            if (accessDenied) {
+                return { text: "нет доступа", color: "status-warning", help };
+            }
             const color = cpState.status === "error" || limited ? "status-warning" : "text-base";
             return { text: parts.join(" · "), color, help };
         }
@@ -1580,7 +1709,14 @@ module.exports = plugin.defineWindow((ctx) => {
         };
     }
 
-    function freeOnlyParts(label, model) {
+    function freeOnlyParts(label, model, optionName, apiKey) {
+        if (!apiKey) {
+            return {
+                text: "нет API-ключа",
+                color: "text-weaker",
+                help: `Добавьте options.${optionName} в opencode.json для плагина opencode-balance`,
+            };
+        }
         const providerId = model && model.providerId ? model.providerId : "";
         const modelId = model && model.modelId ? model.modelId : "";
         const free = isFreeModelEntry({
@@ -1759,7 +1895,10 @@ module.exports = plugin.defineWindow((ctx) => {
         }
 
         if (provider === "google" || provider === "gemini") {
-            return googleApiKey ? "available" : null;
+            if (!googleApiKey) return "limited";
+            if (gmState.status === "ready") return "available";
+            if (gmState.status === "error") return "limited";
+            return null;
         }
 
         if (provider === "groq") {
@@ -1769,13 +1908,15 @@ module.exports = plugin.defineWindow((ctx) => {
         }
 
         if (provider === "github-copilot" || provider === "copilot") {
-            if (cpState.quotas.length > 0) return copilotLimited() ? "limited" : "available";
+            if (cpState.quotas.length > 0) {
+                if (cpState.accessOk === false) return "limited";
+                return copilotLimited() ? "limited" : "available";
+            }
             if (cpState.status === "error") return "limited";
             return null;
         }
 
         if (provider === "sandbase") {
-            if (free) return sandbaseFreeDailyLimit > 0 ? "available" : "limited";
             if (sbState.balance != null) return sbState.balance > 0 ? "available" : "limited";
             if (sbState.status === "error") return "limited";
             return null;
@@ -1794,7 +1935,19 @@ module.exports = plugin.defineWindow((ctx) => {
             return null;
         }
 
-        if (free) return "available";
+        if (provider === "zai" || provider === "z-ai") {
+            if (!zaiApiKey) return "limited";
+            return free ? "available" : null;
+        }
+        if (provider === "orcarouter") {
+            if (!orcarouterApiKey) return "limited";
+            return free ? "available" : null;
+        }
+        if (provider === "cheapllm") {
+            if (!cheapllmApiKey) return "limited";
+            return free ? "available" : null;
+        }
+
         return null;
     }
 
@@ -1859,12 +2012,23 @@ module.exports = plugin.defineWindow((ctx) => {
                 if (active === "groq") return renderBalance("Groq", groqParts());
                 if (active === "copilot") return renderBalance("Copilot", copilotParts());
                 if (active === "sandbase") return renderBalance("SandBase", sandbaseParts());
-                if (active === "zai") return renderBalance("Z.AI", freeOnlyParts("Z.AI", model));
+                if (active === "zai") {
+                    return renderBalance(
+                        "Z.AI",
+                        freeOnlyParts("Z.AI", model, "zaiApiKey", zaiApiKey)
+                    );
+                }
                 if (active === "orcarouter") {
-                    return renderBalance("OrcaRouter", freeOnlyParts("OrcaRouter", model));
+                    return renderBalance(
+                        "OrcaRouter",
+                        freeOnlyParts("OrcaRouter", model, "orcarouterApiKey", orcarouterApiKey)
+                    );
                 }
                 if (active === "cheapllm") {
-                    return renderBalance("cheapLLM", freeOnlyParts("cheapLLM", model));
+                    return renderBalance(
+                        "cheapLLM",
+                        freeOnlyParts("cheapLLM", model, "cheapllmApiKey", cheapllmApiKey)
+                    );
                 }
                 return renderBalance("DeepSeek", deepSeekParts());
             });
@@ -1951,6 +2115,16 @@ module.exports = plugin.defineWindow((ctx) => {
         },
     });
 
+    ctx.AddCommand({
+        id: "refresh-google",
+        title: "Gemini: проверить доступ",
+        run: () => {
+            if (activeNow() !== "google") return;
+            lastFetchAt = System.Now();
+            task.spawn(fetchGemini);
+        },
+    });
+
     let refreshingAll = false;
     async function refreshAll() {
         if (refreshingAll || stopped) return;
@@ -1962,6 +2136,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 fetchOpenRouter(),
                 fetchAgnes(),
                 fetchOpenCode(),
+                fetchGemini(),
                 fetchGroq(),
                 fetchCopilot(),
                 fetchSandbase(),
@@ -2012,6 +2187,8 @@ module.exports = plugin.defineWindow((ctx) => {
                         ? openrouterRefreshSeconds
                         : active === "agnes"
                         ? agnesRefreshSeconds
+                        : active === "google"
+                        ? googleRefreshSeconds
                         : active === "groq"
                         ? groqRefreshSeconds
                         : active === "copilot"
@@ -2031,6 +2208,8 @@ module.exports = plugin.defineWindow((ctx) => {
                         await fetchOpenRouter();
                     } else if (active === "agnes") {
                         await fetchAgnes();
+                    } else if (active === "google") {
+                        await fetchGemini();
                     } else if (active === "groq") {
                         await fetchGroq();
                     } else if (active === "copilot") {
