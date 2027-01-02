@@ -41,6 +41,38 @@ Details:
 
 ## Installation
 
+### From npm (recommended)
+
+Add the published package to the global OpenCode config `~/.config/opencode/opencode.json`:
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "opencode-balance",
+      "options": {
+        "apiKey": "sk-your-deepseek-api-key",
+        "refreshSeconds": 60,
+        "deployCookie": "hive-portal-production=...",
+        "deployOrgId": "your-org-id",
+        "openrouterApiKey": "sk-or-v1-...",
+        "agnesToken": "your-agnes-session-token",
+        "googleApiKey": "your-gemini-api-key",
+        "groqApiKey": "gsk_...",
+        "githubCopilotToken": "your-github-copilot-token",
+        "sandbaseApiKey": "sk-..."
+      }
+    }
+  ]
+}
+```
+
+You can also use the short form `"opencode-balance"` in `plugins` when you don't need options, or pin a version with `"opencode-balance@1.7.1"`. See [`examples/opencode.example.json`](examples/opencode.example.json) for a full example. **Never commit your real `opencode.json`** — it contains secrets. It is listed in `.gitignore`.
+
+Save the config — OpenCode reloads configuration and plugins live (no restart required).
+
+### From a local clone
+
 1. Clone the repository (or copy the plugin folder) to your machine:
 
    ```bash
@@ -56,22 +88,12 @@ Details:
          "package": "/absolute/path/to/opencode-balance",
          "options": {
            "apiKey": "sk-your-deepseek-api-key",
-           "refreshSeconds": 60,
-           "deployCookie": "hive-portal-production=...",
-           "deployOrgId": "your-org-id",
-           "openrouterApiKey": "sk-or-v1-...",
-           "agnesToken": "your-agnes-session-token",
-           "googleApiKey": "your-gemini-api-key",
-           "groqApiKey": "gsk_...",
-           "githubCopilotToken": "your-github-copilot-token",
-           "sandbaseApiKey": "sk-..."
+           "refreshSeconds": 60
          }
        }
      ]
    }
    ```
-
-   See [`examples/opencode.example.json`](examples/opencode.example.json) for a full example. **Never commit your real `opencode.json`** — it contains secrets. It is listed in `.gitignore`.
 
 3. Save the config — OpenCode reloads configuration and plugins live (no restart required).
 

@@ -1,0 +1,53 @@
+{
+  "name": "opencode-balance",
+  "version": "1.7.1",
+  "description": "OpenCode Desktop plugin that shows live API balance, credits, free quotas and usage limits under the composer for the selected provider (DeepSeek, Deploy, OpenRouter, Agnes AI, Google Gemini, Groq, GitHub Copilot, SandBase, OpenCode Go, plus free models of Z.AI, OrcaRouter and cheapLLM) and marks model-picker rows green/red by remaining limit.",
+  "keywords": [
+    "opencode-plugin",
+    "opencode",
+    "opencode-desktop",
+    "plugin",
+    "balance",
+    "api-balance",
+    "credits",
+    "free-tier",
+    "free-quota",
+    "usage-limits",
+    "rate-limits",
+    "quota",
+    "deepseek",
+    "deploy",
+    "openrouter",
+    "agnes-ai",
+    "google-gemini",
+    "groq",
+    "github-copilot",
+    "sandbase",
+    "opencode-go",
+    "z-ai",
+    "orcarouter",
+    "cheapllm"
+  ],
+  "homepage": "https://github.com/f1devbin/opencode-balance#readme",
+  "bugs": {
+    "url": "https://github.com/f1devbin/opencode-balance/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/f1devbin/opencode-balance.git"
+  },
+  "author": "f1devbin",
+  "license": "MIT",
+  "exports": {
+    "./gui-experimental": "./plugin.toml"
+  },
+  "files": [
+    "plugin.toml",
+    "init.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@opencode/plugin": "^2.7.0"
+  }
+}
