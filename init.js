@@ -1946,6 +1946,20 @@ module.exports = plugin.defineWindow((ctx) => {
         return null;
     }
 
+    let cachedBadges = [];
+
+    function publishBadges() {
+        if (!Models || typeof Models.SetBadges !== "function") return;
+        try {
+            Models.SetBadges(cachedBadges);
+        } catch (err) {
+            Console.Warn(
+                "opencode-balance: badges:",
+                err && err.message ? String(err.message) : String(err)
+            );
+        }
+    }
+
     function updateBadges() {
         if (!Models || typeof Models.SetBadges !== "function") return;
         let entries = [];
@@ -1973,14 +1987,8 @@ module.exports = plugin.defineWindow((ctx) => {
                 });
             }
         }
-        try {
-            Models.SetBadges(badges);
-        } catch (err) {
-            Console.Warn(
-                "opencode-balance: badges:",
-                err && err.message ? String(err.message) : String(err)
-            );
-        }
+        cachedBadges = badges;
+        publishBadges();
     }
 
     function renderBalance(label, parts) {
@@ -2155,6 +2163,9 @@ module.exports = plugin.defineWindow((ctx) => {
         try {
             Composer.PickerChanged.Connect((picker) => {
                 if (String(picker || "").toLowerCase() === "model") {
+                    // Republish immediately from cache: a dormant plugin or a host reload can
+                    // clear model badges, and the network refresh below may take a moment.
+                    publishBadges();
                     task.spawn(refreshAll);
                 }
             });
@@ -2215,6 +2226,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 }
             }
             if (stopped) break;
+            publishBadges();
             await task.wait(active ? 2 : 3);
         }
     });
