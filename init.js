@@ -2190,25 +2190,31 @@ module.exports = plugin.defineWindow((ctx) => {
     });
 
     let refreshingAll = false;
-    async function refreshAll() {
-        if (refreshingAll || stopped) return;
+    let refreshAllPromise = null;
+    function refreshAll() {
+        if (stopped) return Promise.resolve();
+        if (refreshAllPromise) return refreshAllPromise;
         refreshingAll = true;
-        try {
-            await Promise.all([
-                fetchDeepSeek(),
-                fetchDeploy(),
-                fetchOpenRouter(),
-                fetchAgnes(),
-                fetchOpenCode(),
-                fetchGemini(),
-                fetchGroq(),
-                fetchCopilot(),
-                fetchSandbase(),
-            ]);
-        } finally {
-            refreshingAll = false;
-            lastFetchAt = System.Now();
-        }
+        refreshAllPromise = (async () => {
+            try {
+                await Promise.all([
+                    fetchDeepSeek(),
+                    fetchDeploy(),
+                    fetchOpenRouter(),
+                    fetchAgnes(),
+                    fetchOpenCode(),
+                    fetchGemini(),
+                    fetchGroq(),
+                    fetchCopilot(),
+                    fetchSandbase(),
+                ]);
+            } finally {
+                refreshingAll = false;
+                lastFetchAt = System.Now();
+                refreshAllPromise = null;
+            }
+        })();
+        return refreshAllPromise;
     }
 
     ctx.Disposing.Connect(() => {
