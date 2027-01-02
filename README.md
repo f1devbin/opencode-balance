@@ -1,6 +1,9 @@
 # OpenCode Balance
 
+[![npm](https://img.shields.io/npm/v/opencode-balance.svg)](https://www.npmjs.com/package/opencode-balance)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+Install from npm: [`opencode-balance`](https://www.npmjs.com/package/opencode-balance)
 
 **OpenCode Balance** is a plugin for [OpenCode Desktop](https://opencode.ai) that shows the **API balance, credit balance and usage limits** of the provider selected in the composer — right under the prompt input (`window.bottom`).
 
