@@ -36,7 +36,7 @@ Details:
 - Switching back to a provider refreshes its data immediately; while selected, data is refreshed every 60 seconds by default.
 - Reset time in the row is shown as a countdown plus the date and time in parentheses, e.g. `reset 20d 5h (21.01 10:41)`; OpenRouter/SandBase/Copilot UTC resets show `UTC` in the parentheses, and each window's individual reset is also listed in the tooltip.
 - Hover the row for a tooltip with the full breakdown and update time.
-- Works in **OpenCode Desktop 2.6.x** (`contract = "1.0"`, `@opencode/plugin` GUI window API, `window.bottom` slot, `Models.SetBadges`).
+- Works in **OpenCode Desktop 2.6.x–2.7.x** (`contract = "1.0"`, `@opencode/plugin` GUI window API, `window.bottom` slot, `Models.SetBadges`). In OpenCode Desktop **2.7.0** model-picker badges may not render even though `Models.SetBadges` succeeds; use the **OpenCode Balance: model statuses** command as a fallback (it groups models into Working / Not working and can switch the active model).
 - Status colors: normal values use the regular text color; `status-warning` marks a depleted/negative balance, reached limits or a refresh error with stale data; `status-danger` marks missing data.
 
 ## Installation
@@ -185,6 +185,7 @@ Available in the command palette while the matching provider is selected:
 - **GitHub Copilot: refresh limits** — refresh Copilot quotas immediately
 - **SandBase: refresh balance** — refresh SandBase balance immediately
 - **Gemini: check access** — re-check Gemini API key/region access immediately
+- **OpenCode Balance: model statuses** — open a filterable list of models grouped into **Working** / **Not working** and switch to the selected model (fallback when OpenCode 2.7.0 hides model-picker badges)
 
 ## Security
 

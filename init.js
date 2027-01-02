@@ -250,6 +250,10 @@ module.exports = plugin.defineWindow((ctx) => {
     try {
         Models = ctx.GetService("Models");
     } catch (_) {}
+    let Dialog = null;
+    try {
+        Dialog = ctx.GetService("Dialog");
+    } catch (_) {}
 
     const options = ctx.options || {};
 
@@ -1991,6 +1995,34 @@ module.exports = plugin.defineWindow((ctx) => {
         publishBadges();
     }
 
+    function buildModelStatusOptions() {
+        if (!Models || typeof Models.List !== "function") return [];
+        let entries = [];
+        try {
+            entries = Models.List() || [];
+        } catch (_) {
+            entries = [];
+        }
+        const working = [];
+        const notWorking = [];
+        for (const entry of entries) {
+            if (!entry || !entry.providerId || !entry.modelId) continue;
+            const availability = modelAvailability(entry);
+            if (availability !== "available" && availability !== "limited") continue;
+            const providerName = entry.providerName || entry.providerId;
+            const name = entry.name || entry.modelId;
+            const option = {
+                value: entry.providerId + "\u0000" + entry.modelId,
+                label: `${name} — ${providerName}`,
+                description: `${entry.providerId}/${entry.modelId}${entry.free ? " · Free" : ""}`,
+                group: availability === "available" ? "Working" : "Not working",
+            };
+            if (availability === "available") working.push(option);
+            else notWorking.push(option);
+        }
+        return working.concat(notWorking);
+    }
+
     function renderBalance(label, parts) {
         return ui.row(ROW, { help: parts.help }, [
             ui.text(label, LABEL),
@@ -2125,6 +2157,35 @@ module.exports = plugin.defineWindow((ctx) => {
             if (activeNow() !== "google") return;
             lastFetchAt = System.Now();
             task.spawn(fetchGemini);
+        },
+    });
+
+    ctx.AddCommand({
+        id: "model-statuses",
+        title: "OpenCode Balance: model statuses",
+        run: () => {
+            task.spawn(async () => {
+                await refreshAll();
+                if (!Dialog || typeof Dialog.SelectAsync !== "function") return;
+                const options = buildModelStatusOptions();
+                if (options.length === 0) return;
+                const picked = await Dialog.SelectAsync({
+                    title: "Model statuses",
+                    body: "Models grouped by current availability. Choosing a model switches the active composer to it.",
+                    options,
+                    placeholder: "Filter models",
+                });
+                if (!picked) return;
+                const sep = picked.indexOf("\u0000");
+                if (sep < 0) return;
+                const providerId = picked.slice(0, sep);
+                const modelId = picked.slice(sep + 1);
+                try {
+                    if (Composer && typeof Composer.SetModel === "function") {
+                        Composer.SetModel(providerId, modelId);
+                    }
+                } catch (_) {}
+            });
         },
     });
 
